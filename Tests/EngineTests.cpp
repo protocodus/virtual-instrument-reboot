@@ -938,42 +938,19 @@ void TestModes() {
         Check(late[1] > 0.01 && late[0] < 1.0e-4, "arp retrigger off: the steps restart the envelope ("
                                                       + std::to_string(late[0]) + " against " + std::to_string(late[1]) + ")");
     }
-    // Driver rate: the driver's ticks a frame. The arpeggio counts ticks,
-    // so it steps as many times as often; times in ms stay where they are.
+    // Driver rate is retired (0.11.0): the driver ticks once a frame, and
+    // what an older session stored there changes nothing.
     {
         Controls c = Plain(0);
         c[kBoards] = 1;
         c[kMode] = 2;
         c[kArpRate] = 1;
-        int steps[2] {};
-        for (int k = 0; k < 2; ++k) {
-            c[kDriverRate] = k ? 4 : 1;
-            const auto e = Fresh(c);
-            Play(*e, { On(0, 60), On(0, 64), On(0, 67) }, 16);
-            int last = -1;
-            for (int i = 0; i < 3000; ++i) {   // one second
-                Play(*e, {}, 16);
-                const int key = e->HoldingAt(0, 0).key;
-                steps[k] += key != last;
-                last = key;
-            }
-        }
-        Check(std::abs(steps[0] - 60) <= 2 && std::abs(steps[1] - 239) <= 3,
-              "driver rate: " + std::to_string(steps[0]) + " and " + std::to_string(steps[1]) + " arpeggio steps a second, not 60 and 239");
-        Controls d = Plain(0);
-        d[kBoards] = 1;
-        d[kAttack] = 400;
-        double half[2] {}, full[2] {};
-        for (int k = 0; k < 2; ++k) {
-            d[kDriverRate] = k ? 8 : 1;
-            const auto e = Fresh(d);
-            const Audio a = Play(*e, { On(0, 69) }, 48000);
-            half[k] = Rms(a.left, 9600 - 480, 9600 + 480);    // 200 ms in: near half way
-            full[k] = Rms(a.left, 28800, 38400);
-        }
-        Check(std::fabs(full[1] / full[0] - 1.0) < 0.01 && std::fabs(half[1] / half[0] - 1.0) < 0.15
-                  && half[0] > 0.3 * full[0] && half[0] < 0.7 * full[0],
-              "driver rate: a 400 ms attack is not where it was at 8 ticks a frame");
+        c[kAttack] = 400;
+        Controls d = c;
+        d[kDriverRate] = 4;
+        const std::vector<Event> chord = { On(0, 60), On(0, 64), On(0, 67) };
+        Check(Play(*Fresh(c), chord, 48000).left == Play(*Fresh(d), chord, 48000).left,
+              "driver rate: a stored Driver rate still changes the sound");
     }
 }
 
@@ -1006,23 +983,21 @@ void TestSync() {
     // frames, each on the tick nearest its place, so none is off by more
     // than half a tick (and the poll's 16 samples), and 32 steps in do not
     // drift.
-    for (int ticks : { 1, 8 }) {
-        c[kDriverRate] = ticks;
+    {
         const auto e = Fresh(c);
         const std::vector<int> at = ArpSteps(*e, 32 * 6000 + 3000);
         double worst = 0.0;
         for (std::size_t k = 0; k < at.size(); ++k)
             worst = std::max(worst, std::fabs(at[k] - 6000.0 * static_cast<double>(k + 1)));
-        Check(at.size() == 32 && worst <= frame / ticks / 2.0 + 16.0,
-              "sync: " + std::to_string(at.size()) + " 16ths in 4 s at Driver rate " + std::to_string(ticks)
-                  + ", the worst " + std::to_string(worst) + " samples off the song");
+        Check(at.size() == 32 && worst <= frame / 2.0 + 16.0,
+              "sync: " + std::to_string(at.size()) + " 16ths in 4 s, the worst " + std::to_string(worst)
+                  + " samples off the song");
     }
     // While the song plays, a key's step ends on the song's grid: a key 0.3
     // of a 16th late steps 0.7 of one later, one 0.3 early 1.3 later, one a
     // third late (the song having run 2000 samples from its start) two
     // thirds later; with the song stopped, a whole 16th.
     {
-        c[kDriverRate] = 8;
         const double song[] = { 1000.0 + 0.3 / 4.0, 0.7 / 4.0, 0.0, -1.0 };
         const double first[] = { 4200.0, 7800.0, 4000.0, 6000.0 };
         for (int k = 0; k < 4; ++k) {
@@ -1033,7 +1008,7 @@ void TestSync() {
             const std::vector<int> at = ArpSteps(*e, 4 * 6000);
             bool on = at.size() >= 3;
             for (std::size_t s = 0; on && s < at.size(); ++s)
-                on = std::fabs(at[s] - first[k] - 6000.0 * static_cast<double>(s)) <= frame / 8.0 / 2.0 + 16.0;
+                on = std::fabs(at[s] - first[k] - 6000.0 * static_cast<double>(s)) <= frame / 2.0 + 16.0;
             Check(on, "sync: with the song at " + std::to_string(song[k]) + " beats the steps are off its grid");
         }
     }
@@ -1056,9 +1031,29 @@ void TestSync() {
         const std::vector<float> a = glide(ms), b = glide(note), n = glide(none), o = glide(off);
         Check(a == b && n == o && a != n, "sync: a glide of 1/16 at 120 BPM is not 125 ms, or Off glides");
     }
+    // Vibrato delay with Sync: a 1/8 at 120 BPM waits as 250 ms does
+    // without it, and Off as no delay does (the rate set alike both ways).
+    {
+        Controls ms = Plain(0);
+        ms[kVibratoDepth] = 50;
+        ms[kVibratoRate] = 4.0;
+        ms[kVibratoDelay] = 250;
+        Controls note = ms, none = ms;
+        note[kSync] = 1;
+        note[kVibratoSync] = 4;        // 1/8: 4 Hz, as without Sync
+        note[kVibratoDelaySync] = 4;   // 1/8
+        none[kVibratoDelay] = 0;
+        Controls off = note;
+        off[kVibratoDelaySync] = 0;
+        const auto vibrato = [](const Controls& k) {
+            const auto e = Fresh(k);
+            return Play(*e, { On(0, 69) }, 24000).left;
+        };
+        const std::vector<float> a = vibrato(ms), b = vibrato(note), n = vibrato(none), o = vibrato(off);
+        Check(a == b && n == o && a != n, "sync: a vibrato delay of 1/8 at 120 BPM is not 250 ms, or Off waits");
+    }
     // At a tempo whose 16th is a whole number of frames (7 at 127.99 BPM),
     // every step is that number; at half the tempo, twice the length.
-    c[kDriverRate] = 1;
     {
         const double bpm = 4194304.0 / 70224.0 * 15.0 / 7.0;
         const auto e = Fresh(c);
@@ -1078,8 +1073,7 @@ void TestSync() {
     // oversampling.
     for (int oversampling : { 1, 4 }) {
         Controls d = c;
-        d[kDriverRate] = 3;
-        d[kArpSync] = 1;   // 1/32T: 3.73 frames, 11.2 ticks
+        d[kArpSync] = 1;   // 1/32T: 3.73 frames
         const auto a = Fresh(d, 48000.0, oversampling), b = Fresh(d, 48000.0, oversampling);
         a->SetTempo(97.0);
         b->SetTempo(97.0);
@@ -1370,24 +1364,18 @@ void TestChipUnits() {
               name + ": the chip's units differ with the block size");
     }
 
-    // Looping, the console's: the envelope falls from 15 again and again
-    // while the key holds, where the handheld's (no loop) plays as Chip.
+    // Envelope Loop is retired (0.11.0): an older session's 2 plays as
+    // Chip, on the console that had the loop.
     {
         Controls c = Plain(1);
         c[kSustain] = 0;
         c[kDecay] = 50;
-        c[kEnvelope] = 2;
-        const auto e = Fresh(c);
-        const Audio a = Play(*e, { On(0, 69), Off(96000, 69) }, 120000);
-        double most = 0.0, least = 1.0e9;
-        for (double t = 1.5; t < 1.9; t += 0.01) {
-            most = std::max(most, AcRms(a.left, at(t), at(t) + 240));
-            least = std::min(least, AcRms(a.left, at(t), at(t) + 240));
-        }
-        const double reference = AcRms(Play(*Fresh(Plain(1)), { On(0, 69) }, 48000).left, at(0.5), at(0.5) + 960);
-        Check(most > 0.7 * reference && least < 0.2 * reference, "console: the looping envelope does not fall again and again");
-        Play(*e, {}, 48000);
-        Check(e->Sounding() == 0, "console: a looping envelope's note does not end after its release");
+        c[kEnvelope] = 1;
+        Controls loop = c;
+        loop[kEnvelope] = 2;
+        const std::vector<Event> note = { On(0, 69), Off(96000, 69) };
+        Check(Play(*Fresh(c), note, 120000).left == Play(*Fresh(loop), note, 120000).left,
+              "console: Envelope 2 does not play as Chip");
     }
 
     // The handheld's climb and its release: Attack over 14 frames is pace
@@ -1842,7 +1830,6 @@ void TestAuthenticityEnhancements() {
         c[kBoards] = 1;
         c[kMode] = 2; // Arp with retrigger on
         c[kArpRate] = 1;
-        c[kDriverRate] = 8;
         auto e = Fresh(c, 48000.0);
         std::vector<Event> ev { On(0, 60), On(11, 64), On(23, 67), On(37, 72) };
         for (int i = 0; i < 120; ++i) {

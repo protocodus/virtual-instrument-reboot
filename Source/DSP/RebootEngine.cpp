@@ -14,7 +14,7 @@ int Round(double v) noexcept { return static_cast<int>(std::floor(v + 0.5)); }
 
 bool Same(const ChannelSettings& a, const ChannelSettings& b) noexcept {
     return a.voice == b.voice && a.period == b.period && a.volume == b.volume && a.shape == b.shape && a.mod == b.mod
-        && a.pace == b.pace && a.up == b.up && a.loop == b.loop && a.sweep == b.sweep && a.sweepPace == b.sweepPace
+        && a.pace == b.pace && a.up == b.up && a.sweep == b.sweep && a.sweepPace == b.sweepPace
         && a.spread == b.spread;
 }
 
@@ -24,6 +24,7 @@ bool Same(const ChannelSettings& a, const ChannelSettings& b) noexcept {
 constexpr double kArpBeats[8] = { 1.0 / 16.0, 1.0 / 12.0, 1.0 / 8.0, 1.0 / 6.0, 1.0 / 4.0, 1.0 / 3.0, 1.0 / 2.0, 1.0 };
 constexpr double kVibratoBeats[8] = { 4.0, 2.0, 1.0, 2.0 / 3.0, 1.0 / 2.0, 1.0 / 3.0, 1.0 / 4.0, 1.0 / 6.0 };
 constexpr double kGlideBeats[8] = { 0.0, 1.0 / 16.0, 1.0 / 8.0, 1.0 / 4.0, 1.0 / 2.0, 1.0, 2.0, 4.0 };
+constexpr double kVibratoDelayBeats[8] = { 0.0, 1.0 / 16.0, 1.0 / 8.0, 1.0 / 4.0, 1.0 / 2.0, 1.0, 2.0, 4.0 };
 
 // The pace code whose step is nearest `cycles`, within the unit's.
 int PaceFor(double cycles, const EnvelopeUnit& unit) noexcept {
@@ -93,7 +94,7 @@ void Engine::Apply(bool forceReset) {
     chip_ = c[kPolyChannels] >= 0.5;
     arpOrder_ = Clamp(Round(c[kArpOrder]), 0, 3);
     arpRetrigger_ = c[kArpRetrigger] >= 0.5;
-    envelope_ = Clamp(Round(c[kEnvelope]), 0, 2);
+    envelope_ = Clamp(Round(c[kEnvelope]), 0, 1);
     sweep_ = Clamp(Round(c[kSweep]), -7, 7);
     sweepPace_ = Clamp(Round(c[kSweepPace]), 1, 8);
     spread_ = c[kSides] >= 0.5;
@@ -101,9 +102,9 @@ void Engine::Apply(bool forceReset) {
     arpSync_ = Clamp(Round(c[kArpSync]), 0, 7);
     vibratoSync_ = Clamp(Round(c[kVibratoSync]), 0, 7);
     glideSync_ = Clamp(Round(c[kGlideSync]), 0, 7);
+    vibratoDelaySync_ = Clamp(Round(c[kVibratoDelaySync]), 0, 7);
     for (Machine& m : machines_)
         m.SetHeadphones(c[kLoad] >= 0.5);
-    const int ticks = Clamp(Round(c[kDriverRate]), 1, 8);
     if (arpOrder_ != oldOrder)
         ArpAnchor();
     part_ = Clamp(Round(c[kPart]), 0, Machine::kParts - 1);
@@ -144,18 +145,12 @@ void Engine::Apply(bool forceReset) {
                 machines_[u].SetTrim(Pull(u / kMaxBoards));
         }
     }
-    // The driver ticks Driver rate times a frame of the board as reset, on
-    // the nominal clock, which is all it knows; its ticks run on from each
-    // unit's power-on. More than one a frame is a driver on a timer
-    // interrupt, which both machines have (the handheld's timer, Pan Docs
-    // "Timer and Divider Registers"; on the console a cartridge's cycle
-    // counter or the DMC's IRQ), as LSDj's FAST mode and an NSF's
-    // play-speed field use; whole ticks a frame are ours.
-    if (reset || ticks != ticks_) {
-        ticks_ = ticks;
+    // The driver ticks once a frame of the board as reset, on the nominal
+    // clock, which is all it knows; its ticks run on from each unit's
+    // power-on.
+    if (reset) {
         machines_[0].FramePeriod(periodNum_, periodDen_);
         frameHz_ = machines_[0].ClockHz() * static_cast<double>(periodDen_) / static_cast<double>(periodNum_);
-        periodDen_ *= ticks_;
         for (int u = 0; u < 2 * kMaxBoards; ++u)
             if (Active(u))
                 Pace(u);
@@ -190,18 +185,19 @@ void Engine::Apply(bool forceReset) {
         Revoice(reset);
 }
 
-// The driver holds its times in ticks. With Sync, Arp rate and Vibrato
-// rate are note values at the song's tempo: the arpeggio's steps are due on
-// the song's time (ArpDue), and the vibrato moves as far a tick as its
-// cycle at that tempo asks.
+// The driver holds its times in ticks. With Sync, Arp rate, Vibrato rate,
+// Vibrato delay and Glide are note values at the song's tempo: the
+// arpeggio's steps are due on the song's time (ArpDue), the vibrato moves
+// as far a tick as its cycle at that tempo asks, and the delay and the
+// glide take the ticks nearest their note values.
 void Engine::Times() {
     const Controls& c = controls_;
-    const double tickHz = frameHz_ * ticks_;
+    const double tickHz = frameHz_;
     attack_ = c[kAttack] / 1000.0 * tickHz;
     decay_ = c[kDecay] / 1000.0 * tickHz;
     release_ = c[kRelease] / 1000.0 * tickHz;
     vibratoStep_ = (sync_ ? tempo_ / 60.0 / kVibratoBeats[vibratoSync_] : c[kVibratoRate]) / tickHz;
-    vibratoDelay_ = Round(c[kVibratoDelay] / 1000.0 * tickHz);
+    vibratoDelay_ = Round((sync_ ? kVibratoDelayBeats[vibratoDelaySync_] * 60.0 / tempo_ : c[kVibratoDelay] / 1000.0) * tickHz);
     glideFrames_ = Round((sync_ ? kGlideBeats[glideSync_] * 60.0 / tempo_ : c[kGlide] / 1000.0) * tickHz);
     const double unit = static_cast<double>(std::int64_t { 1 } << kSongBits);
     halfTick_ = static_cast<std::int64_t>(rate_ / tickHz / 2.0 * unit);
@@ -678,8 +674,8 @@ void Engine::ReleaseSlot(int slot) {
         // cut. The handheld's unit falls from where it is at the release's
         // pace, from a trigger, as a driver releases a note on it. The
         // console's starts only from 15, so a falling envelope runs on to 0,
-        // and one that would not end (looping) goes to the driver's release
-        // from where it is.
+        // and a climbing one, which would hold at its top, goes to the
+        // driver's release from where it is.
         const int unit = UnitOf(slot, set);
         const int volume = ChipVolume(p, unit);
         if (release_ < 1.0 || volume == 0) {
@@ -688,7 +684,7 @@ void Engine::ReleaseSlot(int slot) {
             const Machine& m = machines_[unit];
             const EnvelopeUnit u = m.EnvelopeOf(Channel(slot));
             const double tick = static_cast<double>(periodNum_) / static_cast<double>(periodDen_);
-            p.chipFrom = volume, p.chipUp = false, p.chipLoop = false;
+            p.chipFrom = volume, p.chipUp = false;
             p.chipPace = PaceFor(release_ * tick / volume, u);
             p.chipStep = p.chipPace * u.cycles;
             p.chipAt = m.Now();
@@ -696,7 +692,7 @@ void Engine::ReleaseSlot(int slot) {
             if (!Compose(slot, set, s))
                 s.volume = 0, s.pace = 0;
             Send(slot, set, s, true);
-        } else if (p.chipLoop || p.chipUp) {
+        } else if (p.chipUp) {
             ToDriver(slot, set);
         }
     }
@@ -774,7 +770,6 @@ void Engine::BeginChip(int slot, int set) {
     p.chip = true;
     p.chipFull = up || !u.fromVolume;
     p.chipUp = up;
-    p.chipLoop = envelope_ == 2 && u.loops && !up;
     p.chipTop = u.top;
     p.chipFrom = from;
     p.chipPace = pace;
@@ -791,8 +786,6 @@ int Engine::ChipVolume(const Program& p, int unit) const noexcept {
     const int top = p.chipTop;
     if (p.chipUp)
         return steps >= top - p.chipFrom ? top : p.chipFrom + static_cast<int>(steps);
-    if (p.chipLoop)
-        return top - static_cast<int>((top - p.chipFrom + steps) % (top + 1));
     return steps >= p.chipFrom ? 0 : p.chipFrom - static_cast<int>(steps);
 }
 
@@ -815,7 +808,7 @@ void Engine::FreeUnit(int slot, int set) {
 }
 
 // The driver takes a note from the unit where the unit has it: onto a
-// channel without one (a fallback), or to release a looping one.
+// channel without one (a fallback), or to release a climbing one.
 void Engine::ToDriver(int slot, int set) {
     Slot& n = slots_[slot];
     Program& p = n.set[set];
@@ -914,7 +907,6 @@ bool Engine::Compose(int slot, int set, ChannelSettings& s) const {
         s.volume = ChipVolume(p, UnitOf(slot, set));
         s.pace = p.chipPace;
         s.up = p.chipUp;
-        s.loop = p.chipLoop;
     } else {
         s.volume = m.QuantizeVolume(ch, n.voice, Gain(n, set));
     }
@@ -1076,7 +1068,7 @@ void Engine::Tick(int unit, std::int64_t at) {
         // A step's new envelope starts on this frame, as a new note's does.
         if (s != restarted)
             StepEnvelope(p);
-        if (p.chip ? !n.gate && !p.chipUp && !p.chipLoop && ChipVolume(p, unit) == 0
+        if (p.chip ? !n.gate && !p.chipUp && ChipVolume(p, unit) == 0
                    : p.env <= 0.0 && p.stage == Stage::Released) {
             EndSet(s, set);
             continue;

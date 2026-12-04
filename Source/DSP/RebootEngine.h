@@ -149,7 +149,7 @@ private:
         // the driver keeps count of it from the trigger it gave (BeginChip).
         bool chip = false;
         bool restart = false;    // the next write triggers the channel and its envelope again
-        bool chipUp = false, chipLoop = false;
+        bool chipUp = false;
         bool chipFull = false;   // the unit's volume is not the level's (it starts from its top or climbs to it)
         int chipTop = 15;        // the unit's top volume (EnvelopeUnit::top)
         int chipFrom = 0;        // the volume the unit started from
@@ -264,7 +264,7 @@ private:
     // takes it when it is due less than halfTick_ after it.
     static constexpr int kSongBits = 32;
     bool sync_ = false;
-    int arpSync_ = 4, vibratoSync_ = 5, glideSync_ = 2;
+    int arpSync_ = 4, vibratoSync_ = 5, glideSync_ = 2, vibratoDelaySync_ = 0;
     double tempo_ = 120.0;
     double song_ = -1.0;                // the song's position in beats, negative while it is stopped
     std::int64_t arpDue_ = 0, arpStep_ = 0, halfTick_ = 0;
@@ -274,9 +274,9 @@ private:
     bool double_ = false;
     double detune_ = 0.0;
     int mode_ = 0, arpRate_ = 2, bendRange_ = 2;
-    int arpOrder_ = 0, ticks_ = 1;
+    int arpOrder_ = 0;
     bool arpRetrigger_ = true;
-    int envelope_ = 0;                  // Envelope: 0 driver, 1 chip, 2 chip looping
+    int envelope_ = 0;                  // Envelope: 0 driver, 1 chip
     int sweep_ = 0, sweepPace_ = 4;
     bool spread_ = false;               // Sides
     bool chip_ = false;                 // Poly channels: the chip's other pitched parts too

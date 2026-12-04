@@ -208,8 +208,8 @@ public:
             with({ { kMode, 2 }, { kDecay, 150 }, { kSustain, 3 } });
             break;
         case kDriverRate:
-            // Heard in how finely the vibrato's pitch is stepped.
-            with({ { kVibratoDepth, 50 } });
+            rule.reach = Reach::Exempt;
+            rule.reason = "retired in 0.11.0: the driver ticks once a frame, and the engine ignores it";
             break;
         case kPolyChannels:
             // One machine's two pulses hold two of the chord's notes; the
@@ -217,11 +217,6 @@ public:
             with({ { kBoards, 1 } });
             rule.reach = Reach::NewNotes;
             rule.reason = "it chooses the channel a note takes when its key is struck";
-            break;
-        case kEnvelope:
-            // Looping is the console's alone: on the handheld 2 plays as 1.
-            if (static_cast<int>(FromNormalized(static_cast<int>(index), value) + 0.5) == 2)
-                with({ { kBoard, 1 } });
             break;
         case kSweep:
             rule.reach = Reach::NewNotes;
@@ -248,6 +243,11 @@ public:
             rule.reach = Reach::NewNotes;
             rule.reason = "a glide is taken when a key moves a Mono note, not while it holds";
             rule.history = "a glide starts wherever its note is";
+            break;
+        case kVibratoDelaySync:
+            with({ { kSync, 1 }, { kVibratoDepth, 50 } });
+            rule.reach = Reach::NewNotes;
+            rule.reason = "the delay counts from each note's start, so held notes are past it";
             break;
         default:
             break;

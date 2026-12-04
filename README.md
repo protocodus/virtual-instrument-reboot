@@ -48,6 +48,10 @@ WAVs are rendered and committed by hand after a change that alters them.
 
 ## Version history
 
+### 0.11.0 — 2026-12-04 — two envelope modes, one driver rate, and a synced vibrato delay
+
+Envelope keeps two settings, Driver and Chip: Loop, which let the console's, the MMC5's and the 5B's envelopes fall again and again, is gone, and a session that stored it plays as Chip. Driver rate is gone too: the driver ticks once a video frame, as a game's driver on its vertical blank did, so Arp rate counts frames; a session that stored a higher rate keeps its sound everywhere but a faster arpeggio, whose steps now hold whole frames. With Sync, Vibrato delay sync time makes Vibrato delay a note value at the song's tempo, as Glide already was: Off, or 1/64 to 1/1, on the frames nearest it.
+
 ### 0.10.0 — 2026-11-26 — six-board chords, intra-board voice packing, and chip/driver fixes
 
 Boards defaults to 6 (Disk Organ with it), so every one of the twelve sounds plays six-voice chords out of the box, while untouched boards rest at zero cost. A Poly chord now fills a machine's own channels before taking another unit, so Handheld Pulse dyads pair CH1 and CH2 on one unit (and Left/Right with Sides Spread), Console Pulse chords share one 2A03's nonlinear pulse DAC, Sunsoft 5B triads drive one cartridge's saturating amplifier together, and Namco 163 chords pack onto one multiplexer first; separate single-note phrases still rotate across units.
@@ -465,15 +469,12 @@ machine blackbox.
   frame: 59.73 Hz on the handheld, 60.10 or 50.01 Hz on the console, each
   unit's counted from its own power-on on its own crystal. The driver
   knows only the nominal clock, so a unit whose crystal runs off plays as
-  far off. **Driver rate** ticks the driver 2 to 8 times a frame instead,
-  as a driver on a timer interrupt does (the handheld's timer, Pan Docs
-  "Timer and Divider Registers"; on the console a cartridge's cycle
-  counter or the DMC's IRQ), as LSDj's FAST mode and an NSF's play-speed
-  field use; whole ticks a frame are ours. A note's own start and end land
+  far off. The driver ticks once a frame (Driver rate, which ticked it up
+  to 8 times, was retired in 0.11.0). A note's own start and end land
   on its sample, and CH3's `NR32` timer ISR fires at its exact master
   cycle between ticks.
-- **Sync.** With Sync the arpeggio's step, the vibrato's cycle and a
-  glide's time are note values at the song's tempo, which the host passes in (`Engine::SetTempo`,
+- **Sync.** With Sync the arpeggio's step, the vibrato's cycle and delay
+  and a glide's time are note values at the song's tempo, which the host passes in (`Engine::SetTempo`,
   120 BPM until it does). The driver still ticks on its frames. A step is
   due a note value after the last, counted in time from the arpeggio's first
   key; while the song plays (`Engine::SetSongPosition`), that key's step
@@ -481,12 +482,13 @@ machine blackbox.
   the song's grid however early or late the key. The tick nearest each
   step's time takes it: the steps mix lengths of n
   and n + 1 ticks, as a tracker's rows do at a tempo its frames do not
-  divide, are never more than half a tick off (8.4 ms at Driver rate 1 on
-  the handheld, 1 ms at 8) and never drift. A 16th is a whole number of the
+  divide, are never more than half a tick off (8.4 ms on the handheld) and
+  never drift. A 16th is a whole number of the
   handheld's frames only at 895.9 / n BPM (179.2 at 5 frames, 128.0 at 7,
   59.7 at 15). The vibrato moves each tick by the share of its cycle that a
-  tick is at the tempo, and a glide takes the whole number of ticks nearest
-  its note value (Off slides at once). A new tempo or note value keeps the
+  tick is at the tempo, and a vibrato delay or a glide takes the whole
+  number of ticks nearest its note value (Off: the vibrato starts, or the
+  note slides, at once). A new tempo or note value keeps the
   next step's place in its step. Ours.
 - **Envelopes** are times: Attack from silence to full, Decay from full
   down to Sustain, Release from where the key leaves the note down to
@@ -510,15 +512,14 @@ machine blackbox.
   gain (`$4080` bit 7 clear, a step every 8 × 233 cycles times 1 to 64, up
   to 32 or down to 0 from the gain written); and the 5B's envelope
   (`R11`–`R13`, two of its 32 steps a volume step, falling once, climbing
-  once or falling again and again from its top). A note with an Attack
+  once from its top or its bottom). A note with an Attack
   climbs from 0 to the top where the unit can climb; else it falls from its
   start at the pace nearest the step the driver's Decay would take, and runs
   on past Sustain to 0, since a unit stops only at an end; at Sustain 15 the
   driver holds the level. Release retriggers a falling unit from where the
   driver counts it (the handheld's and the disk unit's), lets the console's
-  run on to 0, and takes a climbing or looping note back to the driver's
-  steps. **Loop** (Envelope's third setting) lets the console's, the MMC5's
-  and the 5B's fall again and again. The 5B has one envelope for its three
+  run on to 0, and takes a climbing note back to the driver's steps. The
+  5B has one envelope for its three
   channels: the newest note takes it, and the notes it played go on under
   the driver from where they were. A note handed to a channel without a
   unit (a fallback) goes back to the driver, and changing Envelope plays the
@@ -581,8 +582,8 @@ machine blackbox.
 | Attack, Decay, Release | 0 to 5000 ms | the envelope's times |
 | Transpose, Fine, Mod | ±24 semitones, ±50 cents, 0 to 63 | pitch, and the disk unit's modulation depth |
 | Mode | Poly, Mono, Arp | how keys take voices |
-| Arp rate | 1 to 8 ticks | ticks an arpeggio step holds, without Sync |
-| Vibrato, rate, delay | 0 to 100 cents, 0.5 to 12 Hz, 0 to 1000 ms | written at the frame; the mod wheel adds up to 50 cents; the rate without Sync |
+| Arp rate | 1 to 8 frames | frames an arpeggio step holds, without Sync |
+| Vibrato, rate, delay | 0 to 100 cents, 0.5 to 12 Hz, 0 to 1000 ms | written at the frame; the mod wheel adds up to 50 cents; the rate and delay without Sync |
 | Glide | 0 to 1000 ms | a Mono legato note's slide, without Sync |
 | Bend range | 0 to 12 semitones | the pitch wheel |
 | Velocity | 0 to 1 | how far a key's velocity scales the level |
@@ -591,19 +592,21 @@ machine blackbox.
 | Poly channels | Part, Chip | Poly on the part's channels, or the chip's other pitched channels too once the part's are held |
 | Arp order | Up, Down, Up and down, As played | the arpeggio's order |
 | Arp retrigger | Off, On | whether each arpeggio step starts the envelope again |
-| Driver rate | 1 to 8 ticks | the driver's ticks a video frame |
-| Envelope | Driver, Chip, Loop | who steps the volume: the driver each tick, or the channel's own envelope unit from its trigger, looping where the unit can |
+| Envelope | Driver, Chip | who steps the volume: the driver each frame, or the channel's own envelope unit from its trigger |
 | Sweep, Sweep pace | -7 to 7; 1 to 8 | the pulses' pitch sweep from each note's start (+ up, − down, a step's size 8 minus the shift), and its steps apart |
 | Sides | Both, Spread | the handheld's channels on both sides, or its first pulse left and its second right |
 | Load | Line input, Headphones | what the handheld's socket drives on Line |
-| Sync | Off, On | Arp rate, Vibrato rate and Glide as note values at the song's tempo, on the driver's nearest ticks |
+| Sync | Off, On | Arp rate, Vibrato rate, Vibrato delay and Glide as note values at the song's tempo, on the driver's nearest ticks |
 | Arp sync rate | 1/64, 1/32T, 1/32, 1/16T, 1/16, 1/8T, 1/8, 1/4 | an arpeggio step, with Sync |
 | Vibrato sync rate | 1/1, 1/2, 1/4, 1/4T, 1/8, 1/8T, 1/16, 1/16T | a vibrato cycle, with Sync |
 | Glide sync time | Off, 1/64, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1 | a glide, with Sync |
+| Vibrato delay sync time | Off, 1/64, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1 | the vibrato's delay, with Sync |
 | Oversampling | 1x, 2x, 4x, 8x | setup, not a control: the machines' rate over the host's (`Engine::Prepare`) |
 
 The control ids, ranges and defaults are `Source/DSP/RebootControls.h`, which
 every front end reads; the factory presets are `Source/DSP/RebootPresets.h`.
+`driver_rate` keeps its place there, retired, so no id moves; the engine
+ignores it and a front end shows nothing for it.
 A front end may show one **Sound** list in place of Board, Expansion and Part
 (`kSounds`, written by `SetSound`; ours): Handheld Pulse, Wave and Noise,
 Console Pulse, Triangle and Noise, and the cartridges' A Pulse, A Saw,

@@ -39,7 +39,7 @@ enum Control : int {
     kMod,               // the expansion D wave's modulation depth, 0 to 63
     // Playing.
     kMode,              // 0 Poly, 1 Mono, 2 Arp
-    kArpRate,           // the driver's ticks a step of the arpeggio holds (a tick is a video frame at Driver rate 1)
+    kArpRate,           // the video frames a step of the arpeggio holds (the driver ticks once a frame)
     kVibratoDepth,      // cents either way; the mod wheel adds up to 50 more
     kVibratoRate,       // Hz
     kVibratoDelay,      // ms from a note's start before the vibrato begins
@@ -54,19 +54,21 @@ enum Control : int {
     kPolyChannels,      // Poly's channels: 0 the part's; 1 the chip's other pitched channels too, once the part's are held
     kArpOrder,          // the arpeggio's order: 0 up, 1 down, 2 up and down, 3 as played
     kArpRetrigger,      // 1 each step of the arpeggio starts the envelope again; 0 it moves the pitch only
-    kDriverRate,        // the driver's ticks a video frame, 1 to 8: its envelope, vibrato, glide and arpeggio move that often
+    kDriverRate,        // retired in 0.11.0: the driver ticks once a video frame; kept so no id moves or is reused, and ignored
     // Added in 0.7.0, each at the value that plays as 0.6.0 did.
-    kEnvelope,          // 0 the driver writes every volume step; 1 the channel's own envelope unit plays them where it has one; 2 that, looping where the unit can
+    kEnvelope,          // 0 the driver writes every volume step; 1 the channel's own envelope unit plays them where it has one (0.7.0 to 0.10.0's 2, Loop, plays as 1)
     kSweep,             // the pulse sweep's step from a note's start, -7 to 7: + up, - down, the size 8 - its shift; 0 none
     kSweepPace,         // the sweep's steps apart, 1 to 8 of its unit's ticks
     kSides,             // the handheld's sides: 0 every channel to both, 1 pulse 1 left and pulse 2 right
     kLoad,              // what the handheld's socket drives on Line: 0 a line input, 1 headphones of 32 Ohm
     // Added in 0.8.0, each at the value that plays as 0.7.0 did.
-    kSync,              // 1 Arp rate, Vibrato rate and (from 0.9.0) Glide as note values at the song's tempo (SetTempo), on the driver's ticks nearest them
+    kSync,              // 1 Arp rate, Vibrato rate, (from 0.9.0) Glide and (from 0.11.0) Vibrato delay as note values at the song's tempo (SetTempo), on the driver's ticks nearest them
     kArpSync,           // Arp rate with Sync, a step of: 1/64, 1/32T, 1/32, 1/16T, 1/16, 1/8T, 1/8, 1/4
     kVibratoSync,       // Vibrato rate with Sync, a cycle of: 1/1, 1/2, 1/4, 1/4T, 1/8, 1/8T, 1/16, 1/16T
     // Added in 0.9.0; without Sync it changes nothing.
     kGlideSync,         // Glide with Sync, a time of: off, 1/64, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1
+    // Added in 0.11.0; without Sync it changes nothing.
+    kVibratoDelaySync,  // Vibrato delay with Sync, a time of: off, 1/64, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1
     kControlCount
 };
 
@@ -116,7 +118,7 @@ inline constexpr std::array<ControlInfo, kControlCount> kControlInfo { {
     { "arp_order", "Arp order", 0.0, 3.0, 0.0, 4, Curve::kStepped, "" },
     { "arp_retrigger", "Arp retrigger", 0.0, 1.0, 1.0, 2, Curve::kStepped, "" },
     { "driver_rate", "Driver rate", 1.0, 8.0, 1.0, 8, Curve::kStepped, "ticks" },
-    { "envelope", "Envelope", 0.0, 2.0, 0.0, 3, Curve::kStepped, "" },
+    { "envelope", "Envelope", 0.0, 1.0, 0.0, 2, Curve::kStepped, "" },
     { "sweep", "Sweep", -7.0, 7.0, 0.0, 0, Curve::kInteger, "" },
     { "sweep_pace", "Sweep pace", 1.0, 8.0, 4.0, 8, Curve::kStepped, "" },
     { "sides", "Sides", 0.0, 1.0, 0.0, 2, Curve::kStepped, "" },
@@ -125,6 +127,7 @@ inline constexpr std::array<ControlInfo, kControlCount> kControlInfo { {
     { "arp_sync", "Arp sync rate", 0.0, 7.0, 4.0, 8, Curve::kStepped, "" },
     { "vibrato_sync", "Vibrato sync rate", 0.0, 7.0, 5.0, 8, Curve::kStepped, "" },
     { "glide_sync", "Glide sync time", 0.0, 7.0, 2.0, 8, Curve::kStepped, "" },
+    { "vibrato_delay_sync", "Vibrato delay sync time", 0.0, 7.0, 0.0, 8, Curve::kStepped, "" },
 } };
 
 // The value of control `index` at normalised position n (clamped to 0..1).

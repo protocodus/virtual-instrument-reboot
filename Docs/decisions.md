@@ -3,6 +3,24 @@
 What was decided, by whom and on what grounds. A direction chosen by ear is
 recorded as chosen by ear; a measured one names its measure.
 
+## 2026-12-04 — 0.11.0: two envelope modes, no Driver rate, a synced vibrato delay
+
+**Owner direction** (2026-12-04): "remove "loop" env mode, just keep chip and
+driver"; "when sync, also delays are note-based"; of Driver rate, "i see no
+difference - we can remove it?".
+
+- **Envelope is Driver or Chip.** The looping console, MMC5 and 5B envelopes
+  are gone from the engine and the drivers. `envelope` keeps its id and
+  becomes a two-step switch; a stored 2 clamps to 1, Chip, the nearest of the
+  two (the same unit, falling once).
+- **Driver rate is retired.** The driver ticks once a frame. `driver_rate`
+  keeps its place in `RebootControls.h` so no id moves or is reused; the
+  engine ignores it and front ends hide it. Arp rate now counts frames, so an
+  older session with a higher Driver rate plays its arpeggio slower.
+- **Vibrato delay sync time** joins at the end of the controls: with Sync,
+  Vibrato delay is Off or 1/64 to 1/1 at the song's tempo, like Glide sync
+  time. Its default, Off, plays as Vibrato delay's default of 0 ms.
+
 ## 2026-11-18 — 0.5.0: strict hardware blackbox and CPU-bus sound drivers
 
 **Owner direction** (2026-11-18): "research and enhance authenticity, fidelity

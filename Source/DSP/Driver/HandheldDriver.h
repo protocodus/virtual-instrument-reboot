@@ -62,7 +62,7 @@ public:
     // ticks of the 64 Hz DIV-APU step, 65536 cycles, up to 15 or down to 0,
     // from the volume NRx2 gives; pace 0 holds it. The wave channel has none.
     [[nodiscard]] static EnvelopeUnit EnvelopeOf(int channel) noexcept {
-        return channel == 2 ? EnvelopeUnit {} : EnvelopeUnit { 7, 65536.0, true, true, false };
+        return channel == 2 ? EnvelopeUnit {} : EnvelopeUnit { 7, 65536.0, true, true };
     }
 
     // Only CH1 has a sweep (Pan Docs, NR10).

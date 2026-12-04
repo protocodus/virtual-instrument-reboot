@@ -113,30 +113,29 @@ public:
 
     // The APU's envelope (NESdev, APU Envelope; spec): with bit 4 of $4000
     // clear, a trigger starts it at 15 and every V + 1 quarter frames it falls
-    // a step (V the low nibble, so paces 1 to 16), to 0, or with bit 5 set
-    // back to 15 (bit 5 also halts the length counter). The quarter frame is
+    // a step (V the low nibble, so paces 1 to 16), to 0. The quarter frame is
     // a quarter of the 4-step sequence $4017 = $40 leaves (APU Frame
     // Counter). The MMC5's pulses have the same unit on their own 241 Hz
     // clock (Chips/Famicom.h). The triangle, the DMC, the VRC6's and the
     // 163's channels have none.
     [[nodiscard]] static EnvelopeUnit EnvelopeOf(const Console& c, int channel) noexcept {
         if (channel == 0 || channel == 1 || channel == 3)
-            return { 16, static_cast<double>(nes::kFrame[c.Apu().RegionIndex()][0].length) / 4.0, false, false, true };
+            return { 16, static_cast<double>(nes::kFrame[c.Apu().RegionIndex()][0].length) / 4.0, false, false };
         if (c.CartridgeType() == Console::kMmc5 && (channel == kApuChannels || channel == kApuChannels + 1))
-            return { 16, static_cast<double>(famicom::Mmc5::kFramePeriod), false, false, true };
+            return { 16, static_cast<double>(famicom::Mmc5::kFramePeriod), false, false };
         // The disk unit's volume envelope (NESdev, FDS audio; spec): $4080
         // with bit 7 clear moves the gain one step every 8 x (speed + 1) x
         // (master + 1) cycles, up to 32 or down to 0, from the gain a direct
         // write left; the master is $408A, the BIOS's $E8 (Boot).
         if (c.CartridgeType() == Console::kFds && channel == kApuChannels)
-            return { 64, 8.0 * (0xE8 + 1), true, true, false, 32, false };
+            return { 64, 8.0 * (0xE8 + 1), true, true, 32, false };
         // The 5B's one envelope for its three channels (the AY-3-8910 data
         // manual; spec): 32 steps of E x 16 cycles each (Chips/Ay8910.h), two
-        // to a volume step, so a volume step at period 1 is 32 cycles. Its
-        // shapes fall once ($09), climb once ($0D) or fall again and again
-        // ($08), always from the top or the bottom.
+        // to a volume step, so a volume step at period 1 is 32 cycles. We
+        // play its shapes that fall once ($09) or climb once ($0D), from
+        // the top or the bottom.
         if (c.CartridgeType() == Console::k5B && channel >= kApuChannels && channel < kApuChannels + 3)
-            return { 0xFFFF, 32.0, true, false, true, 15, true };
+            return { 0xFFFF, 32.0, true, false, 15, true };
         return {};
     }
 
@@ -244,28 +243,26 @@ private:
         int control = -1;        // what the channel's $4000 (or $5000) holds
         int pace = 0;            // the envelope it was triggered with
         bool up = false;
-        bool loop = false;
         int sweepRegister = 0x08;  // what $4001 holds, as Boot leaves it
         bool sweep = false;      // the pulse sweeps: its period is the sweep's
     };
 
     // $4000's low six bits (and $400C's, $5000's): the length counter halted
-    // and the volume constant, or the envelope at pace V + 1, looping with
-    // the halt bit.
+    // and the volume constant, or the envelope at pace V + 1.
     static int ControlBits(const ChannelSettings& s, int volume) noexcept {
         const int pace = Clamp(s.pace, 0, 16);
-        return pace == 0 ? 0x30 | volume : (s.loop ? 0x20 : 0x00) | (pace - 1);
+        return pace == 0 ? 0x30 | volume : pace - 1;
     }
 
     // The length a trigger loads ($4003 bits 7-3): index 31 under the halt
     // bit, where it does not count; else index 1, 254 half frames (APU
     // Length Counter), longer than the slowest envelope's 240 quarter frames.
     static int LengthBits(const ChannelSettings& s) noexcept {
-        return s.pace > 0 && !s.loop ? 0x08 : 0xF8;
+        return s.pace > 0 ? 0x08 : 0xF8;
     }
 
     static bool NewEnvelope(const Shadow& sh, const ChannelSettings& s) noexcept {
-        return s.pace > 0 && (s.pace != sh.pace || s.up != sh.up || s.loop != sh.loop);
+        return s.pace > 0 && (s.pace != sh.pace || s.up != sh.up);
     }
 
     // $4001 (NESdev, APU Sweep; spec): enabled, the divider's period P (P + 1
@@ -289,7 +286,6 @@ private:
     static void TookEnvelope(Shadow& sh, const ChannelSettings& s) noexcept {
         sh.pace = s.pace;
         sh.up = s.up;
-        sh.loop = s.loop;
     }
 
     static int QuantizeGain(double gain, int maxStep) noexcept {
@@ -556,7 +552,7 @@ private:
                     const int period = Clamp(s.pace, 1, 0xFFFF);
                     S5BWrite(c, 11, static_cast<std::uint8_t>(period & 0xFF));
                     S5BWrite(c, 12, static_cast<std::uint8_t>(period >> 8));
-                    S5BWrite(c, 13, s.up ? 0x0D : s.loop ? 0x08 : 0x09);
+                    S5BWrite(c, 13, s.up ? 0x0D : 0x09);
                     S5BWrite(c, 8 + k, 0x10);
                 }
             } else if (trigger || volume != sh.volume || sh.pace > 0) {

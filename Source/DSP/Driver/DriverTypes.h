@@ -31,7 +31,6 @@ struct ChannelSettings {
     // Machine::HasSweep); a channel without one plays as if they were 0.
     int pace = 0;         // its envelope unit steps the volume once every `pace` of its steps (the 5B's: its period); 0: the volume stays as written
     bool up = false;      // that envelope climbs; else it falls
-    bool loop = false;    // a fallen envelope starts again from the top (the console's)
     int sweep = 0;        // its sweep unit's pitch steps from the start: 1 to 7 a step's size (8 - its shift), + up, - down; 0 none
     int sweepPace = 0;    // the sweep's steps apart, 1 to 8 of the unit's own (a pace past the unit's last is its last)
     bool spread = false;  // the handheld's sides (NR51): pulse 1 left, pulse 2 right, the others both; else every channel both
@@ -43,7 +42,6 @@ struct EnvelopeUnit {
     double cycles = 0.0;        // the board's cycles one volume step takes at pace 1; pace n takes n times as long
     bool climbs = false;        // it can count up as well as down
     bool fromVolume = false;    // it starts from the volume written; else always from the top
-    bool loops = false;         // it can start again from the top when it reaches 0
     int top = 15;               // the volume it counts between 0 and: 15, the disk unit's gain 32
     bool shared = false;        // one unit for all of its chip's channels (the 5B's): a trigger restarts it on each
 };
