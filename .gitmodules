@@ -1,0 +1,3 @@
+[submodule "External/ProtocodusDSP"]
+	path = External/ProtocodusDSP
+	url = https://github.com/protocodus/dsp-shared-lib.git

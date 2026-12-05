@@ -700,6 +700,8 @@ A cartridge's sound picks the Console revision whose slot carries it.
 
 ## Build
 
+Initialize the shared DSP dependency with `git submodule update --init --recursive` before building.
+
 CMake 3.22 or newer and a C++20 compiler; the engine itself is C++17.
 
 ```sh
