@@ -4,6 +4,7 @@
 // chose, a level against the DAC and mixer figures the boards cite.
 
 #include "DSP/Driver/Machine.h"
+#include "DSP/Render/BlepKernel.h"
 #include "DSP/Render/Decimator.h"
 
 #include <algorithm>
@@ -497,10 +498,16 @@ void TestKernels() {
             }
         return 20.0 * std::log10(std::hypot(re, im) / blep::kPhases + 1.0e-30);
     };
+    static_assert(StepBuffer::kTaps == blep::kTaps);
+    static_assert(StepBuffer::kDelay == blep::kDelay);
+    static_assert(StepBuffer::kPhases == blep::kPhases);
+    static_assert(StepBuffer::kUnitBits == blep::kUnitBits);
     for (int p = 0; p <= blep::kPhases; ++p) {
         std::int64_t sum = 0;
         for (int j = 0; j < blep::kTaps; ++j) {
             const std::int32_t tap = blep::kTable[p][j];
+            Check(tap == protocodus::dsp::oscillators::detail::kFixedBlepTable[p][j],
+                  "shipping StepBuffer BLEP kernel differs from BlepKernel.h");
             constexpr int maxTap = 1 << blep::kUnitBits;
             Check(tap >= -maxTap && tap <= maxTap, "step kernel exceeds its signed interpolation range");
             sum += tap;

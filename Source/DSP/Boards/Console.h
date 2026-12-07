@@ -417,7 +417,7 @@ private:
             const int m = fds_.MasterVolume() & 3;
             if (m != fdsMaster_) {
                 fdsMaster_ = m;
-                const int sample = static_cast<int>(position >> StepBuffer::kSubBits) + blep::kDelay;
+                const int sample = static_cast<int>(position >> StepBuffer::kSubBits) + StepBuffer::kDelay;
                 // Several writes can land on one sample. Only its final setting
                 // reaches the RC, while the DAC steps retain their sub-sample times.
                 fdsSchedule_[sample] = static_cast<std::uint8_t>(m + 1);
@@ -505,7 +505,7 @@ private:
     FirstOrder::Coefficients frontHighPass_, famicomHighPass_, frontLowPass_;
     Curve5B curve5B_ {};
     int fdsMaster_ = 0, fdsScheduleLength_ = 0;
-    std::array<std::uint8_t, StepBuffer::kMaxFrames + blep::kDelay + 1> fdsSchedule_ {};
+    std::array<std::uint8_t, StepBuffer::kMaxFrames + StepBuffer::kDelay + 1> fdsSchedule_ {};
 };
 
 } // namespace protocodus::reboot

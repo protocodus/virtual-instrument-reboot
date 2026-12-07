@@ -81,10 +81,8 @@ public:
         capacitorDesign_[kOriginal].Design(1.0 - (1.0 - 0.999958) * traits.corner, sampleRate);
         capacitorDesign_[kColor].Design(1.0 - (1.0 - kColorCapacitor) * traits.corner, sampleRate);
         colorHighPass_ = FirstOrder::ComputeCoefficients(FirstOrder::Kind::HighPass, 176.0 * traits.corner, sampleRate);
-        socket_[0].Design(FirstOrder::Kind::HighPass, kSocketHz * traits.corner, sampleRate);
-        socket_[1].Design(FirstOrder::Kind::HighPass, kSocketHz * traits.corner, sampleRate);
-        DesignPinBlocker(pinBlocker_[0], sampleRate);
-        DesignPinBlocker(pinBlocker_[1], sampleRate);
+        socket_.Design(FirstOrder::Kind::HighPass, kSocketHz * traits.corner, sampleRate);
+        pinBlocker_.Design(FirstOrder::Kind::HighPass, kPinBlockerHz, sampleRate);
         // Reported: SameBoy (MIT, Core/apu.c) models pre-GBA physical DAC
         // off decay at DAC_DECAY_SPEED = 20000 (50 us).
         static constexpr double kDacFadeSeconds = 1.0 / 20000.0;
@@ -102,14 +100,14 @@ public:
         dacOff_[1].Clear();
         bus_.Clear();
         atRest_ = false;
+        const bool color = revision == kColor;
+        amplifier_.SetCoefficients(color ? FirstOrder::Kind::HighPass : FirstOrder::Kind::Pass,
+                                   color ? colorHighPass_ : FirstOrder::Coefficients {});
+        amplifier_.Reset();
+        pinBlocker_.Reset();
+        socket_.Reset();
         for (int s = 0; s < 2; ++s) {
-            const bool color = revision == kColor;
             capacitor_[s] = capacitorDesign_[color ? kColor : kOriginal];
-            amplifier_[s].SetCoefficients(color ? FirstOrder::Kind::HighPass : FirstOrder::Kind::Pass,
-                                          color ? colorHighPass_ : FirstOrder::Coefficients {});
-            amplifier_[s].Reset();
-            pinBlocker_[s].Reset();
-            socket_[s].Reset();
             dacResidual_[s] = 0.0;
         }
         for (int c = 0; c < kChannels; ++c) {
@@ -151,13 +149,12 @@ public:
         settling_ = false;
         const double left = mix_.Land(0);
         const double right = mix_.Land(1);
-        pinBlocker_[0].Settle(left);
-        pinBlocker_[1].Settle(right);
+        pinBlocker_.Settle(left, right);
         capacitor_[0].Settle(left);
         capacitor_[1].Settle(right);
+        amplifier_.Reset();
+        socket_.Reset();
         for (int s = 0; s < 2; ++s) {
-            amplifier_[s].Reset();
-            socket_[s].Reset();
             dacOff_[s].Clear();
             dacResidual_[s] = 0.0;
         }
@@ -235,21 +232,27 @@ private:
 
     void Filter(int frames, Path path, const float (*bus)[StepBuffer::kMaxFrames],
                 const float (*offDelta)[StepBuffer::kMaxFrames], float* left, float* right) noexcept {
-        float* out[2] = { left, right };
+        const dsp::math::Double2 level = dsp::math::Double2::Splat(traits_.level);
         for (int i = 0; i < frames; ++i) {
-            for (int side = 0; side < 2; ++side) {
-                double in = bus[side][i];
-                if (offDelta != nullptr) {
+            const dsp::math::Double2 dry = dsp::math::Double2::Of(bus[0][i], bus[1][i]);
+            dsp::math::Double2 in = dry;
+            if (offDelta != nullptr) {
+                for (int side = 0; side < 2; ++side) {
                     dacResidual_[side] = dacFadeFactor_ * (dacResidual_[side] + static_cast<double>(offDelta[side][i]));
                     if (dacResidual_[side] > -1.0e-15 && dacResidual_[side] < 1.0e-15)
                         dacResidual_[side] = 0.0;
-                    in += dacResidual_[side];
                 }
-                const double pin = pinBlocker_[side].Process(bus[side][i]);
-                const double line = amplifier_[side].Process(capacitor_[side].Process(in));
-                const double socket = socket_[side].Process(line);
-                out[side][i] += static_cast<float>((path == Path::Line ? (headphones_ ? socket : line) : pin) * traits_.level);
+                in += dsp::math::Double2::Of(dacResidual_[0], dacResidual_[1]);
             }
+            const dsp::math::Double2 pin = pinBlocker_.Process(dry);
+            const dsp::math::Double2 cap = dsp::math::Double2::Of(
+                capacitor_[0].Process(in[0]), capacitor_[1].Process(in[1]));
+            const dsp::math::Double2 line = amplifier_.Process(cap);
+            const dsp::math::Double2 socket = socket_.Process(line);
+            const dsp::math::Double2 chosen =
+                (path == Path::Line ? (headphones_ ? socket : line) : pin) * level;
+            left[i] += static_cast<float>(chosen[0]);
+            right[i] += static_cast<float>(chosen[1]);
         }
     }
 
@@ -328,10 +331,10 @@ private:
 
     ChargeHighPass capacitorDesign_[kRevisions], capacitor_[2];
     FirstOrder::Coefficients colorHighPass_;
-    FirstOrder amplifier_[2];   // the Color's feedback high-pass; the original's passes
-    FirstOrder pinBlocker_[2];
+    FirstOrderPair amplifier_;  // the Color's feedback high-pass; the original's passes
+    FirstOrderPair pinBlocker_;
     static constexpr double kSocketHz = 1.0 / (dsp::math::kTwoPi * 100e-6 * 32.0);
-    FirstOrder socket_[2];      // the headphone socket's capacitor into its load
+    FirstOrderPair socket_;     // the headphone socket's capacitor into its load
     bool headphones_ = false;
     double dacFadeFactor_ = 0.0;
     bool wasDacOn_[kChannels] {};

@@ -108,7 +108,7 @@ public:
     // decimator's stages, then the output stage's look-ahead: whole host
     // samples at every factor (Tools/generate_halfband.py).
     [[nodiscard]] int LatencySamples() const noexcept {
-        return blep::kDelay / oversampling_ + Decimator::DelayFor(oversampling_) + stage_.DelaySamples();
+        return StepBuffer::kDelay / oversampling_ + StereoDecimator::DelayFor(oversampling_) + stage_.DelaySamples();
     }
     // The factor the machines run at, after kMaxInternalRate.
     [[nodiscard]] int Oversampling() const noexcept { return oversampling_; }

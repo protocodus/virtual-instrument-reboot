@@ -71,6 +71,43 @@ private:
     dsp::filters::MatchedPole pole_;
 };
 
+// Packed stereo pair of FirstOrder sections backed by ProtocodusDSP MatchedPolePair.
+class FirstOrderPair {
+public:
+    void Design(FirstOrder::Kind kind, double cornerHz, double sampleRate) noexcept {
+        SetCoefficients(kind, FirstOrder::ComputeCoefficients(kind, cornerHz, sampleRate));
+    }
+
+    void Design(FirstOrder::Kind kind, double leftCornerHz, double rightCornerHz, double sampleRate) noexcept {
+        const FirstOrder::Coefficients l = FirstOrder::ComputeCoefficients(kind, leftCornerHz, sampleRate);
+        const FirstOrder::Coefficients r = FirstOrder::ComputeCoefficients(kind, rightCornerHz, sampleRate);
+        kind_ = kind;
+        pair_.b0 = dsp::math::Double2::Of(l.b0, r.b0);
+        pair_.b1 = dsp::math::Double2::Of(l.b1, r.b1);
+        pair_.a1 = dsp::math::Double2::Of(l.a1, r.a1);
+    }
+
+    void SetCoefficients(FirstOrder::Kind kind, const FirstOrder::Coefficients& c) noexcept {
+        kind_ = kind;
+        pair_.b0 = dsp::math::Double2::Splat(c.b0);
+        pair_.b1 = dsp::math::Double2::Splat(c.b1);
+        pair_.a1 = dsp::math::Double2::Splat(c.a1);
+    }
+
+    void Reset() noexcept { pair_.Reset(); }
+
+    void Settle(double left, double right) noexcept {
+        pair_.x1 = dsp::math::Double2::Of(left, right);
+        pair_.y1 = kind_ == FirstOrder::Kind::HighPass ? dsp::math::Double2::Splat(0.0) : pair_.x1;
+    }
+
+    dsp::math::Double2 Process(dsp::math::Double2 x) noexcept { return pair_.Process(x); }
+
+private:
+    FirstOrder::Kind kind_ = FirstOrder::Kind::Pass;
+    dsp::filters::MatchedPolePair pair_;
+};
+
 // Pan Docs, Audio details, Obscure Behavior: out = in - capacitor;
 // capacitor = in - out * factor, with factor per 4194304 Hz clock raised to
 // 4194304 / rate at another rate. The handheld board says which factor.
