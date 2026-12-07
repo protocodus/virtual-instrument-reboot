@@ -32,6 +32,8 @@ if(NOT MSVC)
     add_compile_options(-ffp-contract=off)
 endif()
 
+add_subdirectory(External/ProtocodusDSP)
+
 set(REBOOT_DSP_SOURCES Source/DSP/RebootEngine.cpp)
 set(REBOOT_DSP_HEADERS
     Source/DSP/Boards/Board.h
@@ -69,6 +71,7 @@ endif()
 
 add_library(RebootDSP STATIC ${REBOOT_DSP_SOURCES} ${REBOOT_DSP_HEADERS})
 target_include_directories(RebootDSP PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Source")
+target_link_libraries(RebootDSP PUBLIC Protocodus::DSP)
 target_compile_features(RebootDSP PUBLIC cxx_std_20)
 set_target_properties(RebootDSP PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_options(RebootDSP PRIVATE ${REBOOT_WARNINGS})
@@ -79,6 +82,7 @@ target_compile_options(RebootDSP PRIVATE ${REBOOT_WARNINGS})
 if(NOT MSVC)
     add_library(RebootDSPCxx17 OBJECT ${REBOOT_DSP_SOURCES})
     target_include_directories(RebootDSPCxx17 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Source")
+    target_link_libraries(RebootDSPCxx17 PRIVATE Protocodus::DSP)
     set_target_properties(RebootDSPCxx17 PROPERTIES
         CXX_STANDARD 17
         CXX_STANDARD_REQUIRED ON
@@ -93,12 +97,12 @@ if(REBOOT_BUILD_TOOLS)
     # the shared portfolio copy; do not edit it here).
     add_executable(RenderRebootPresetDemos Tools/RenderPresetDemos.cpp)
     target_include_directories(RenderRebootPresetDemos PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Tools")
-    target_link_libraries(RenderRebootPresetDemos PRIVATE RebootDSP Threads::Threads)
+    target_link_libraries(RenderRebootPresetDemos PRIVATE RebootDSP Protocodus::DSP Threads::Threads)
     target_compile_options(RenderRebootPresetDemos PRIVATE ${REBOOT_WARNINGS})
 
     # The level trims, measured through the engine (Source/DSP/LevelTrims.h).
     add_executable(RebootLevels Tools/RebootLevels.cpp)
-    target_link_libraries(RebootLevels PRIVATE RebootDSP)
+    target_link_libraries(RebootLevels PRIVATE RebootDSP Protocodus::DSP)
     target_compile_options(RebootLevels PRIVATE ${REBOOT_WARNINGS})
 endif()
 
@@ -117,18 +121,20 @@ if(BUILD_TESTING)
     # event.
     add_executable(RebootChipTests Tests/ChipTests.cpp)
     target_include_directories(RebootChipTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Source")
+    target_link_libraries(RebootChipTests PRIVATE Protocodus::DSP)
     target_compile_options(RebootChipTests PRIVATE ${REBOOT_WARNINGS})
     add_test(NAME Reboot.Chips COMMAND RebootChipTests)
 
     # Each board's parts in tune, at their levels, through both paths.
     add_executable(RebootBoardTests Tests/BoardTests.cpp)
     target_include_directories(RebootBoardTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Source")
+    target_link_libraries(RebootBoardTests PRIVATE Protocodus::DSP)
     target_compile_options(RebootBoardTests PRIVATE ${REBOOT_WARNINGS})
     add_test(NAME Reboot.Boards COMMAND RebootBoardTests)
 
     # The playing layer and the engine around the machines.
     add_executable(RebootEngineTests Tests/EngineTests.cpp)
-    target_link_libraries(RebootEngineTests PRIVATE RebootDSP)
+    target_link_libraries(RebootEngineTests PRIVATE RebootDSP Protocodus::DSP)
     target_compile_options(RebootEngineTests PRIVATE ${REBOOT_WARNINGS})
     add_test(NAME Reboot.Engine COMMAND RebootEngineTests)
     set_tests_properties(Reboot.Engine PROPERTIES TIMEOUT 600)
@@ -137,7 +143,7 @@ if(BUILD_TESTING)
     # the parameter-extremes matrix, one rotation shard of it here
     # (Tests/ParameterMatrix.h is the shared portfolio copy; do not edit it here).
     add_executable(RebootParameterMatrixTests Tests/ParameterMatrixTests.cpp)
-    target_link_libraries(RebootParameterMatrixTests PRIVATE RebootDSP Threads::Threads)
+    target_link_libraries(RebootParameterMatrixTests PRIVATE RebootDSP Protocodus::DSP Threads::Threads)
     target_compile_options(RebootParameterMatrixTests PRIVATE ${REBOOT_WARNINGS})
     add_test(NAME Reboot.ParameterReach COMMAND RebootParameterMatrixTests --reach --jobs 4)
     set_tests_properties(Reboot.ParameterReach PROPERTIES LABELS unit TIMEOUT 1800)
@@ -160,6 +166,7 @@ if(BUILD_TESTING)
             COMMAND ${REBOOT_CLANGXX} -std=c++17 -fsyntax-only -fno-builtin
                     -Wall -Wextra -Werror -Wglobal-constructors
                     -I${CMAKE_CURRENT_SOURCE_DIR}/Source/DSP
+                    -I${CMAKE_CURRENT_SOURCE_DIR}/External/ProtocodusDSP/Source
                     ${CMAKE_CURRENT_SOURCE_DIR}/Source/DSP/RebootEngine.cpp)
     endif()
 
@@ -169,7 +176,7 @@ if(BUILD_TESTING)
     # target over coverage-instrumented DSP.
     file(GLOB REBOOT_FUZZ_REGRESSIONS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Tests/Fixtures/fuzz/*")
     add_executable(RebootDspFuzzReplay Tests/DspFuzz.cpp)
-    target_link_libraries(RebootDspFuzzReplay PRIVATE RebootDSP)
+    target_link_libraries(RebootDspFuzzReplay PRIVATE RebootDSP Protocodus::DSP)
     target_compile_definitions(RebootDspFuzzReplay PRIVATE PROTOCODUS_FUZZ_MAIN)
     add_test(NAME Reboot.DspFuzzReplay COMMAND RebootDspFuzzReplay -seed=1 -runs=300 ${REBOOT_FUZZ_REGRESSIONS})
     set_tests_properties(Reboot.DspFuzzReplay PROPERTIES TIMEOUT 600)
@@ -179,6 +186,7 @@ if(BUILD_TESTING)
         endif()
         add_executable(RebootDspFuzz Tests/DspFuzz.cpp ${REBOOT_DSP_SOURCES})
         target_include_directories(RebootDspFuzz PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Source")
+        target_link_libraries(RebootDspFuzz PRIVATE Protocodus::DSP)
         target_compile_options(RebootDspFuzz PRIVATE
             -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer)
         target_link_options(RebootDspFuzz PRIVATE -fsanitize=fuzzer,address,undefined)
