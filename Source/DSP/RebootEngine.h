@@ -41,6 +41,7 @@
 
 #include "Driver/Machine.h"
 #include "OutputStage.h"
+#include "ProtocodusDSP/Control/Smoother.h"
 #include "Render/Decimator.h"
 #include "RebootControls.h"
 
@@ -114,7 +115,7 @@ public:
     [[nodiscard]] int Boards() const noexcept { return boards_; }
     [[nodiscard]] const Machine& MachineAt(int board) const noexcept { return machines_[board]; }
     // The gain from the machines' output to the bus (LevelTrims.h).
-    [[nodiscard]] double Trim() const noexcept { return trim_; }
+    [[nodiscard]] double Trim() const noexcept { return trimRamp_.target; }
     // Notes holding a channel, released ones included.
     [[nodiscard]] int Sounding() const noexcept;
     // What channel `channel` of the first set's machine `board` holds.
@@ -244,12 +245,10 @@ private:
     int transpose_ = 0, mod_ = 0;
     double fine_ = 0.0;
     double attack_ = 0.0, decay_ = 0.0, release_ = 0.0;   // in frames
-    double trim_ = 1.0;                 // LevelTrims.h, for the part and shape
     // One native Rack quantum at the host rate. Count internal samples so
     // automation remains continuous through smaller or split render blocks.
     static constexpr int kTrimRampFrames = 64;
-    float trimStart_ = 1.0f, trimStep_ = 0.0f;
-    int trimFramesLeft_ = 0;
+    dsp::control::LinearRamp trimRamp_ { 1.0, 1.0, 0.0, 0 };
     double frameHz_ = 60.0, vibratoStep_ = 0.0;
     int vibratoDelay_ = 0, glideFrames_ = 0;
     int arpKey_ = 0, arpCount_ = 0;     // the key the arpeggio last played, and the ticks since
@@ -280,11 +279,10 @@ private:
     int sweep_ = 0, sweepPace_ = 4;
     bool spread_ = false;               // Sides
     bool chip_ = false;                 // Poly channels: the chip's other pitched parts too
-    double vibratoDepth_ = 0.0, velocity_ = 0.5, gain_ = 0.0;
-    // Volume's ramp: from gainFrom_ by gainStep_ a host sample, gainLeft_ to go.
+    double vibratoDepth_ = 0.0, velocity_ = 0.5;
+    // Volume's ramp over kGainRampFrames host samples.
     static constexpr int kGainRampFrames = 64;
-    double gainFrom_ = 0.0, gainStep_ = 0.0;
-    int gainLeft_ = 0;
+    dsp::control::LinearRamp gainRamp_;
     double bend_ = 0.0, wheel_ = 0.0, tune_ = 0.0;
     bool pedal_ = false;
     bool retryPitch_ = false;

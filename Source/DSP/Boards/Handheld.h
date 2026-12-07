@@ -47,8 +47,9 @@
 
 #include "../Chips/GameBoyApu.h"
 #include "Board.h"
+#include "ProtocodusDSP/Math/Builtins.h"
+#include "ProtocodusDSP/Math/FastMath.h"
 
-#include <cmath>
 #include <cstdint>
 
 namespace protocodus::reboot {
@@ -87,7 +88,7 @@ public:
         // Reported: SameBoy (MIT, Core/apu.c) models pre-GBA physical DAC
         // off decay at DAC_DECAY_SPEED = 20000 (50 us).
         static constexpr double kDacFadeSeconds = 1.0 / 20000.0;
-        dacFadeFactor_ = std::exp(-1.0 / (kDacFadeSeconds * static_cast<double>(sampleRate)));
+        dacFadeFactor_ = dsp::math::Exp(-1.0 / (kDacFadeSeconds * static_cast<double>(sampleRate)));
     }
 
     // Switched on: the chip as power leaves it, nothing written yet. The
@@ -227,14 +228,9 @@ public:
     [[nodiscard]] int Revision() const noexcept { return revision_; }
 
 private:
-    // exp(-elapsed / (4194304 * 50 us)) without libm for -fno-builtin:
-    // u = x / 32 < 0.45 on elapsed < 3000, degree-5 Taylor raised to 32.
+    // exp(-elapsed / (4194304 * 50 us)) via FastMath::Exp (within 0.52 ulp, no libm for -fno-builtin; called for elapsed < 3000).
     [[nodiscard]] static double ExpNegDacCycles(std::int64_t elapsed) noexcept {
-        const double u = static_cast<double>(elapsed) * (20000.0 / 4194304.0 / 32.0);
-        double p = 1.0 - u * (1.0 - u * (0.5 - u * ((1.0 / 6.0) - u * ((1.0 / 24.0) - u * (1.0 / 120.0)))));
-        for (int i = 0; i < 5; ++i)
-            p *= p;
-        return p;
+        return dsp::math::Exp(static_cast<double>(elapsed) * (-20000.0 / 4194304.0));
     }
 
     void Filter(int frames, Path path, const float (*bus)[StepBuffer::kMaxFrames],
@@ -328,13 +324,13 @@ private:
     StepMix<1, 2> mix_;
     StepBuffer dacOff_[2];
     // A capacitor's factor per clock for a corner f is 1 - 2 pi f / 4194304.
-    static constexpr double kColorCapacitor = 1.0 - 2.0 * 3.141592653589793 * 47.0 / 4194304.0;
+    static constexpr double kColorCapacitor = 1.0 - dsp::math::kTwoPi * 47.0 / 4194304.0;
 
     ChargeHighPass capacitorDesign_[kRevisions], capacitor_[2];
     FirstOrder::Coefficients colorHighPass_;
     FirstOrder amplifier_[2];   // the Color's feedback high-pass; the original's passes
     FirstOrder pinBlocker_[2];
-    static constexpr double kSocketHz = 1.0 / (2.0 * 3.141592653589793 * 100e-6 * 32.0);
+    static constexpr double kSocketHz = 1.0 / (dsp::math::kTwoPi * 100e-6 * 32.0);
     FirstOrder socket_[2];      // the headphone socket's capacitor into its load
     bool headphones_ = false;
     double dacFadeFactor_ = 0.0;

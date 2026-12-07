@@ -16,8 +16,9 @@
 
 #include "BlepKernel.h"
 
+#include "ProtocodusDSP/Math/Builtins.h"
+
 #include <cstdint>
-#include <cstring>
 
 namespace protocodus::reboot {
 
@@ -30,7 +31,7 @@ public:
     static constexpr std::int64_t kSamples = std::int64_t { 1 } << kSubBits;
 
     void Clear() noexcept {
-        std::memset(diff_, 0, sizeof diff_);
+        dsp::math::MemSet(diff_, 0, sizeof diff_);
         sum_ = 0;
         pending_ = 0;
     }
@@ -116,8 +117,8 @@ private:
             return;
         pending_ -= count;
         if (pending_ > 0)
-            std::memmove(diff_, diff_ + count, sizeof(std::int64_t) * static_cast<std::size_t>(pending_));
-        std::memset(diff_ + pending_, 0, sizeof(std::int64_t) * static_cast<std::size_t>(count));
+            dsp::math::MemMove(diff_, diff_ + count, sizeof(std::int64_t) * static_cast<std::size_t>(pending_));
+        dsp::math::MemSet(diff_ + pending_, 0, sizeof(std::int64_t) * static_cast<std::size_t>(count));
     }
 
     int pending_ = 0;

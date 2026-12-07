@@ -7,36 +7,35 @@
 // of host samples at every factor (Engine::LatencySamples).
 
 #include "HalfbandKernel.h"
+#include "ProtocodusDSP/Math/Builtins.h"
+#include "ProtocodusDSP/Oversampling/LinearPhaseHalfband.h"
 
-#include <cstring>
+#include <array>
+#include <cstddef>
 
 namespace protocodus::reboot {
 
 class Halfband {
 public:
-    static constexpr int kMaxIn = 256;
+    Halfband() noexcept {
+        std::array<double, halfband::kSideTaps> outerToInner {};
+        for (int k = 0; k < halfband::kSideTaps; ++k)
+            outerToInner[static_cast<std::size_t>(k)] = halfband::kSide[halfband::kSideTaps - 1 - k];
+        stage_.LoadOuterToInnerTaps(outerToInner, 0.5);
+    }
 
-    void Reset() noexcept { std::memset(x_, 0, sizeof x_); }
+    void Reset() noexcept { stage_.Reset(); }
 
     // Filters 2 * frames input samples into `frames` output samples, `out`
     // may be `in`.
     void Process(const float* in, float* out, int frames) noexcept {
-        constexpr int kHistory = 2 * halfband::kHalfLength;
-        float* x = x_ + kHistory;
-        std::memcpy(x, in, sizeof(float) * static_cast<std::size_t>(2 * frames));
-        for (int j = 0; j < frames; ++j) {
-            // The window ends at input 2j + 1; its centre is kHalfLength back.
-            const float* c = x + 2 * j + 1 - halfband::kHalfLength;
-            double y = 0.5 * c[0];
-            for (int k = 0; k < halfband::kSideTaps; ++k)
-                y += halfband::kSide[k] * (static_cast<double>(c[-(2 * k + 1)]) + c[2 * k + 1]);
-            out[j] = static_cast<float>(y);
-        }
-        std::memmove(x_, x_ + 2 * frames, sizeof(float) * kHistory);
+        for (int j = 0; j < frames; ++j)
+            out[j] = static_cast<float>(stage_.Decimate(static_cast<double>(in[2 * j]),
+                                                          static_cast<double>(in[2 * j + 1])));
     }
 
 private:
-    float x_[2 * halfband::kHalfLength + kMaxIn] {};
+    dsp::oversampling::KaiserHalfband2xN<halfband::kSideTaps, double, 1> stage_;
 };
 
 // Brings `factor` (1, 2, 4 or 8) times the host rate down to it, in place.
@@ -88,10 +87,10 @@ public:
     void Process(float* left, float* right, int frames) noexcept {
         if (factor_ == 1)
             return;
-        const bool equal = std::memcmp(left, right, sizeof(float) * static_cast<std::size_t>(frames * factor_)) == 0;
+        const bool equal = dsp::math::MemCmp(left, right, sizeof(float) * static_cast<std::size_t>(frames * factor_)) == 0;
         if (equal && equalFrames_ == kFlush) {
             left_.Process(left, frames);
-            std::memcpy(right, left, sizeof(float) * static_cast<std::size_t>(frames));
+            dsp::math::MemCopy(right, left, sizeof(float) * static_cast<std::size_t>(frames));
             return;
         }
         if (!equal) {

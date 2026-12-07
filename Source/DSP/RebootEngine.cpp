@@ -1,16 +1,14 @@
 #include "RebootEngine.h"
 
 #include "LevelTrims.h"
-
-#include <algorithm>
-#include <cmath>
+#include "ProtocodusDSP/Math/Builtins.h"
+#include "ProtocodusDSP/Math/FastMath.h"
 
 namespace protocodus::reboot {
 
 namespace {
 
-int Clamp(int v, int lo, int hi) noexcept { return v < lo ? lo : v > hi ? hi : v; }
-int Round(double v) noexcept { return static_cast<int>(std::floor(v + 0.5)); }
+int Round(double v) noexcept { return dsp::math::FloorToInt(v + 0.5); }
 
 bool Same(const ChannelSettings& a, const ChannelSettings& b) noexcept {
     return a.voice == b.voice && a.period == b.period && a.volume == b.volume && a.shape == b.shape && a.mod == b.mod
@@ -28,7 +26,7 @@ constexpr double kVibratoDelayBeats[8] = { 0.0, 1.0 / 16.0, 1.0 / 8.0, 1.0 / 4.0
 
 // The pace code whose step is nearest `cycles`, within the unit's.
 int PaceFor(double cycles, const EnvelopeUnit& unit) noexcept {
-    return Clamp(Round(cycles / unit.cycles), 1, unit.paces);
+    return dsp::math::Clamp(Round(cycles / unit.cycles), 1, unit.paces);
 }
 
 } // namespace
@@ -52,7 +50,8 @@ void Engine::Prepare(double sampleRate, int oversampling) {
     pedal_ = false;
     bend_ = wheel_ = 0.0;
     Apply(true);
-    trimFramesLeft_ = gainLeft_ = 0;
+    trimRamp_.Snap(trimRamp_.target);
+    gainRamp_.Snap(gainRamp_.target);
 }
 
 void Engine::SetControls(const Controls& raw) {
@@ -84,46 +83,46 @@ void Engine::Apply(bool forceReset) {
     const int oldEnvelope = envelope_;
     const bool wasSync = sync_;
     const Controls& c = controls_;
-    mode_ = Clamp(Round(c[kMode]), 0, 2);
-    arpRate_ = Clamp(Round(c[kArpRate]), 1, 8);
-    bendRange_ = Clamp(Round(c[kBendRange]), 0, 12);
+    mode_ = dsp::math::Clamp(Round(c[kMode]), 0, 2);
+    arpRate_ = dsp::math::Clamp(Round(c[kArpRate]), 1, 8);
+    bendRange_ = dsp::math::Clamp(Round(c[kBendRange]), 0, 12);
     vibratoDepth_ = c[kVibratoDepth];
     velocity_ = c[kVelocity];
     double_ = c[kDouble] >= 0.5;
     detune_ = c[kDetune];
     chip_ = c[kPolyChannels] >= 0.5;
-    arpOrder_ = Clamp(Round(c[kArpOrder]), 0, 3);
+    arpOrder_ = dsp::math::Clamp(Round(c[kArpOrder]), 0, 3);
     arpRetrigger_ = c[kArpRetrigger] >= 0.5;
-    envelope_ = Clamp(Round(c[kEnvelope]), 0, 1);
-    sweep_ = Clamp(Round(c[kSweep]), -7, 7);
-    sweepPace_ = Clamp(Round(c[kSweepPace]), 1, 8);
+    envelope_ = dsp::math::Clamp(Round(c[kEnvelope]), 0, 1);
+    sweep_ = dsp::math::Clamp(Round(c[kSweep]), -7, 7);
+    sweepPace_ = dsp::math::Clamp(Round(c[kSweepPace]), 1, 8);
     spread_ = c[kSides] >= 0.5;
     sync_ = c[kSync] >= 0.5;
-    arpSync_ = Clamp(Round(c[kArpSync]), 0, 7);
-    vibratoSync_ = Clamp(Round(c[kVibratoSync]), 0, 7);
-    glideSync_ = Clamp(Round(c[kGlideSync]), 0, 7);
-    vibratoDelaySync_ = Clamp(Round(c[kVibratoDelaySync]), 0, 7);
+    arpSync_ = dsp::math::Clamp(Round(c[kArpSync]), 0, 7);
+    vibratoSync_ = dsp::math::Clamp(Round(c[kVibratoSync]), 0, 7);
+    glideSync_ = dsp::math::Clamp(Round(c[kGlideSync]), 0, 7);
+    vibratoDelaySync_ = dsp::math::Clamp(Round(c[kVibratoDelaySync]), 0, 7);
     for (Machine& m : machines_)
         m.SetHeadphones(c[kLoad] >= 0.5);
     if (arpOrder_ != oldOrder)
         ArpAnchor();
-    part_ = Clamp(Round(c[kPart]), 0, Machine::kParts - 1);
-    shape_ = Clamp(Round(c[kShape]), 0, 7);
-    level_ = Clamp(Round(c[kLevel]), 0, 15);
-    sustain_ = Clamp(Round(c[kSustain]), 0, 15);
-    transpose_ = Clamp(Round(c[kTranspose]), -24, 24);
+    part_ = dsp::math::Clamp(Round(c[kPart]), 0, Machine::kParts - 1);
+    shape_ = dsp::math::Clamp(Round(c[kShape]), 0, 7);
+    level_ = dsp::math::Clamp(Round(c[kLevel]), 0, 15);
+    sustain_ = dsp::math::Clamp(Round(c[kSustain]), 0, 15);
+    transpose_ = dsp::math::Clamp(Round(c[kTranspose]), -24, 24);
     fine_ = c[kFine];
-    mod_ = Clamp(Round(c[kMod]), 0, 63);
+    mod_ = dsp::math::Clamp(Round(c[kMod]), 0, 63);
 
-    settings_.board = static_cast<BoardKind>(Clamp(Round(c[kBoard]), 0, static_cast<int>(BoardKind::Count) - 1));
+    settings_.board = static_cast<BoardKind>(dsp::math::Clamp(Round(c[kBoard]), 0, static_cast<int>(BoardKind::Count) - 1));
     const bool console = settings_.board == BoardKind::Console;
     const int revisions = console ? static_cast<int>(Console::kRevisions) : static_cast<int>(Handheld::kRevisions);
-    settings_.revision = Clamp(Round(c[kRevision]), 0, revisions - 1);
+    settings_.revision = dsp::math::Clamp(Round(c[kRevision]), 0, revisions - 1);
     settings_.expansion = console && settings_.revision == Console::kFamicom
-        ? Clamp(Round(c[kExpansion]), 0, Console::kCartridges - 1) : Console::kNone;
-    settings_.expansionChannels = settings_.expansion == Console::kN163 ? Clamp(Round(c[kExpansionChannels]), 1, 8) : 1;
-    settings_.bias = Clamp(Round(c[kBias]), 0, 127);
-    boards_ = Clamp(Round(c[kBoards]), 1, kMaxBoards);
+        ? dsp::math::Clamp(Round(c[kExpansion]), 0, Console::kCartridges - 1) : Console::kNone;
+    settings_.expansionChannels = settings_.expansion == Console::kN163 ? dsp::math::Clamp(Round(c[kExpansionChannels]), 1, 8) : 1;
+    settings_.bias = dsp::math::Clamp(Round(c[kBias]), 0, 127);
+    boards_ = dsp::math::Clamp(Round(c[kBoards]), 1, kMaxBoards);
     path_ = c[kPath] >= 0.5 ? Path::Line : Path::Pin;
     const bool reset = forceReset || old.board != settings_.board || old.revision != settings_.revision
         || old.expansion != settings_.expansion || old.expansionChannels != settings_.expansionChannels
@@ -158,28 +157,17 @@ void Engine::Apply(bool forceReset) {
     const Machine& m = machines_[0];
     const Part part = m.PartOf(part_);
     const double targetTrim = part.count > 0 ? LevelTrim(m, path_, part_, shape_ % m.Shapes(part.first, part.voice)) : 1.0;
-    if (targetTrim != trim_) {
-        const int duration = kTrimRampFrames * oversampling_;
-        const double current = trimFramesLeft_ == 0 ? trim_ :
-            trimStart_ + trimStep_ * static_cast<float>(duration - trimFramesLeft_);
-        trimStart_ = static_cast<float>(current);
-        trimStep_ = static_cast<float>((targetTrim - current) / duration);
-        trimFramesLeft_ = duration;
-        trim_ = targetTrim;
-    }
+    if (targetTrim != trimRamp_.target)
+        trimRamp_.Aim(targetTrim, kTrimRampFrames * oversampling_);
     Times();
     // With Sync on, a running arpeggio steps as if its key were struck now.
     if (sync_ && !wasSync)
         arpDue_ = FirstStep();
     // Volume is ours, after the machines: it moves over kGainRampFrames, so
     // turning it does not step the output.
-    const double gain = std::pow(10.0, c[kVolume] / 20.0);
-    if (gain != gain_) {
-        gainFrom_ = gainLeft_ > 0 ? gainFrom_ + gainStep_ * (kGainRampFrames - gainLeft_) : gain_;
-        gainStep_ = (gain - gainFrom_) / kGainRampFrames;
-        gainLeft_ = kGainRampFrames;
-        gain_ = gain;
-    }
+    const double gain = dsp::math::DecibelsToGain(c[kVolume]);
+    if (gain != gainRamp_.target)
+        gainRamp_.Aim(gain, kGainRampFrames);
     // A new envelope takes a trigger on the chip, so the held keys play again.
     if (reset || oldMode != mode_ || oldPart != part_ || oldEnvelope != envelope_)
         Revoice(reset);
@@ -373,19 +361,19 @@ void Engine::ArpAnchor() noexcept {
 }
 
 void Engine::NoteOn(int key, int velocity) {
-    key = Clamp(key, 0, 127);
+    key = dsp::math::Clamp(key, 0, 127);
     if (velocity <= 0) {
         NoteOff(key);
         return;
     }
     if (HeldIndex(key) >= 0)
         Lift(key);
-    held_[heldCount_++] = { key, Clamp(velocity, 1, 127), true, false, ++struck_ };
+    held_[heldCount_++] = { key, dsp::math::Clamp(velocity, 1, 127), true, false, ++struck_ };
     Strike(held_[heldCount_ - 1]);
 }
 
 void Engine::NoteOff(int key) {
-    const int i = HeldIndex(Clamp(key, 0, 127));
+    const int i = HeldIndex(dsp::math::Clamp(key, 0, 127));
     if (i < 0)
         return;
     if (pedal_) {
@@ -426,7 +414,7 @@ void Engine::SetBend(double amount) {
 void Engine::SetWheel(double amount) { wheel_ = amount > 0.0 ? (amount < 1.0 ? amount : 1.0) : 0.0; }
 // NaN plays at pitch rather than a semitone flat.
 void Engine::SetTune(double cents) {
-    const double next = std::isfinite(cents) ? std::clamp(cents, -100.0, 100.0) : 0.0;
+    const double next = dsp::math::IsFinite(cents) ? dsp::math::Clamp(cents, -100.0, 100.0) : 0.0;
     retryPitch_ |= next != tune_;
     tune_ = next;
 }
@@ -453,7 +441,8 @@ void Engine::Reset() {
     stage_.Reset();
     // The machines reset, and the slots cleared with them.
     Apply(true);
-    trimFramesLeft_ = gainLeft_ = 0;
+    trimRamp_.Snap(trimRamp_.target);
+    gainRamp_.Snap(gainRamp_.target);
 }
 
 int Engine::Sounding() const noexcept {
@@ -817,7 +806,7 @@ void Engine::ToDriver(int slot, int set) {
     p.full = p.chipFull;
     const double touch = 1.0 - velocity_ * (1.0 - n.velocity / 127.0);
     const double share = p.full ? 1.0 : level_ / 15.0 * touch;
-    p.env = share > 0.0 ? std::min(15.0, 15.0 * volume / p.chipTop / share) : 0.0;
+    p.env = share > 0.0 ? dsp::math::Min(15.0, 15.0 * volume / p.chipTop / share) : 0.0;
     if (n.gate) {
         p.stage = Stage::Decay;
     } else {
@@ -877,8 +866,8 @@ double Engine::Pitch(const Slot& n, int set) const {
     double semitones = n.key + transpose_ + (fine_ + tune_) / 100.0 + p.glide + bend_ * bendRange_;
     const double depth = vibratoDepth_ + 50.0 * wheel_;
     if (depth > 0.0 && p.frames > vibratoDelay_)
-        semitones += depth / 100.0 * std::sin(6.283185307179586 * p.phase);
-    return 440.0 * std::pow(2.0, (semitones - 69.0) / 12.0);
+        semitones += depth / 100.0 * dsp::math::SinTurns(p.phase);
+    return 440.0 * dsp::math::Exp2((semitones - 69.0) / 12.0);
 }
 
 // The normalised level [0, 1] the set's envelope has reached, at the level
@@ -1012,7 +1001,7 @@ std::int64_t Engine::Pull(int set) const noexcept {
     if (!double_)
         return 0;
     const double cents = set == 0 ? -detune_ / 2.0 : detune_ / 2.0;
-    return static_cast<std::int64_t>(std::floor((std::pow(2.0, cents / 1200.0) - 1.0) * static_cast<double>(Timebase::kTrimUnit) + 0.5));
+    return static_cast<std::int64_t>(dsp::math::Floor((dsp::math::Exp2(cents / 1200.0) - 1.0) * static_cast<double>(Timebase::kTrimUnit) + 0.5));
 }
 
 // A unit's driver counts its frames from the unit's power-on: its next
@@ -1141,20 +1130,15 @@ void Engine::Process(float* left, float* right, int frames) {
                 bus_[1][i] *= g;
             }
         };
-        const int ramped = m < trimFramesLeft_ ? m : trimFramesLeft_;
-        const int elapsed = kTrimRampFrames * oversampling_ - trimFramesLeft_;
-        for (int i = 0; i < ramped; ++i)
-            mix(i, trimStart_ + trimStep_ * static_cast<float>(elapsed + i + 1));
-        trimFramesLeft_ -= ramped;
-        for (int i = ramped; i < m; ++i)
-            mix(i, static_cast<float>(trim_));
+        const bool trimSettled = trimRamp_.Settled();
+        const float settledTrim = static_cast<float>(trimRamp_.target);
+        for (int i = 0; i < m; ++i)
+            mix(i, trimSettled ? settledTrim : static_cast<float>(trimRamp_.Next()));
         decimator_.Process(bus_[0], bus_[1], n);
+        const bool gainSettled = gainRamp_.Settled();
+        const float settledGain = static_cast<float>(gainRamp_.target);
         for (int i = 0; i < n; ++i) {
-            float gain = static_cast<float>(gain_);
-            if (gainLeft_ > 0) {
-                --gainLeft_;
-                gain = static_cast<float>(gainFrom_ + gainStep_ * (kGainRampFrames - gainLeft_));
-            }
+            const float gain = gainSettled ? settledGain : static_cast<float>(gainRamp_.Next());
             std::array<float, 2> frame { bus_[0][i] * gain, bus_[1][i] * gain };
             stage_.Process(frame);
             left[i] = frame[0];

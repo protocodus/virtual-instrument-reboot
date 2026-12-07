@@ -78,10 +78,11 @@
 #include "../Chips/NesApu.h"
 #include "Board.h"
 
+#include "ProtocodusDSP/Math/Builtins.h"
+#include "ProtocodusDSP/Math/FastMath.h"
+
 #include <array>
-#include <cmath>
 #include <cstdint>
-#include <cstring>
 
 namespace protocodus::reboot {
 
@@ -115,7 +116,7 @@ public:
     static Curve5B Make5BCurve() {
         Curve5B levels {};
         for (int i = 0; i <= kCurveSteps; ++i)
-            levels[i] = std::pow(1.0 + i * (kCurveTop - 1.0) / kCurveSteps, 1.0 / 2.7);
+            levels[i] = dsp::math::Pow(1.0 + i * (kCurveTop - 1.0) / kCurveSteps, 1.0 / 2.7);
         return levels;
     }
 
@@ -139,7 +140,7 @@ public:
         for (int m = 0; m < 4; ++m)
             fdsLowPassCoeffs_[m] = FirstOrder::ComputeCoefficients(FirstOrder::Kind::LowPass, kFdsCornerHz[m] * corner, sampleRate);
         fdsLowPass_.SetCoefficients(FirstOrder::Kind::LowPass, fdsLowPassCoeffs_[0]);
-        mmc5Board_.Design(FirstOrder::Kind::HighPass, corner / (2.0 * 3.141592653589793 * 15000.0 * 100e-9), sampleRate);
+        mmc5Board_.Design(FirstOrder::Kind::HighPass, corner / (dsp::math::kTwoPi * 15000.0 * 100e-9), sampleRate);
         s5bApuIn_.Design(FirstOrder::Kind::HighPass, 12.0 * corner, sampleRate);
         s5bInternal_.Design(FirstOrder::Kind::HighPass, 20.0 * corner, sampleRate);
         s5bOut_.Design(FirstOrder::Kind::HighPass, 12.0 * corner, sampleRate);
@@ -287,8 +288,8 @@ public:
         if (fdsScheduleLength_ > 0) {
             // Only the BLEP delay can carry changes across this block boundary.
             const int remaining = fdsScheduleLength_ > frames ? fdsScheduleLength_ - frames : 0;
-            std::memmove(fdsSchedule_.data(), fdsSchedule_.data() + frames, remaining);
-            std::memset(fdsSchedule_.data() + remaining, 0, fdsScheduleLength_ - remaining);
+            dsp::math::MemMove(fdsSchedule_.data(), fdsSchedule_.data() + frames, remaining);
+            dsp::math::MemSet(fdsSchedule_.data() + remaining, 0, fdsScheduleLength_ - remaining);
             fdsScheduleLength_ = remaining;
         }
         tb_.Advance(frames);

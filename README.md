@@ -48,6 +48,10 @@ WAVs are rendered and committed by hand after a change that alters them.
 
 ## Version history
 
+### 0.11.1 — 2026-12-07 — shared ProtocodusDSP v0.24.0 maths, filters, decimator, and smoothers
+
+Moves the engine's math, first-order filters, oversampling decimator, and trim/volume ramps onto ProtocodusDSP v0.24.0; the handheld's CMOS DAC-off fade uses the shared exponential in place of its Taylor approximation, moving two demos by 1 LSB in 24-bit PCM.
+
 ### 0.11.0 — 2026-12-04 — two envelope modes, one driver rate, and a synced vibrato delay
 
 Envelope keeps two settings, Driver and Chip: Loop, which let the console's, the MMC5's and the 5B's envelopes fall again and again, is gone, and a session that stored it plays as Chip. Driver rate is gone too: the driver ticks once a video frame, as a game's driver on its vertical blank did, so Arp rate counts frames; a session that stored a higher rate keeps its sound everywhere but a faster arpeggio, whose steps now hold whole frames. With Sync, Vibrato delay sync time makes Vibrato delay a note value at the song's tempo, as Glide already was: Off, or 1/64 to 1/1, on the frames nearest it.

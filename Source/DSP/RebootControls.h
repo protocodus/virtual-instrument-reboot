@@ -11,8 +11,10 @@
 // patches recall by them. (0.4.0 renumbered them all once, with the owner's
 // leave: no session or patch of 0.3.0 carries over.)
 
+#include "ProtocodusDSP/Math/Builtins.h"
+#include "ProtocodusDSP/Math/FastMath.h"
+
 #include <array>
-#include <cmath>
 #include <cstddef>
 
 namespace protocodus::reboot {
@@ -134,11 +136,11 @@ inline constexpr std::array<ControlInfo, kControlCount> kControlInfo { {
 // Front ends call it on control changes, not per sample.
 inline double FromNormalized(int index, double n) {
     const ControlInfo& c = kControlInfo[static_cast<std::size_t>(index)];
-    n = n == n ? (n < 0.0 ? 0.0 : n > 1.0 ? 1.0 : n) : 0.0;
+    n = dsp::math::IsFinite(n) ? dsp::math::Clamp(n, 0.0, 1.0) : 0.0;
     switch (c.curve) {
-    case Curve::kStepped: return c.min + std::floor(n * (c.steps - 1) + 0.5);
-    case Curve::kInteger: return std::floor(c.min + (c.max - c.min) * n + 0.5);
-    case Curve::kLog: return c.min * std::pow(c.max / c.min, n);
+    case Curve::kStepped: return c.min + dsp::math::Floor(n * (c.steps - 1) + 0.5);
+    case Curve::kInteger: return dsp::math::Floor(c.min + (c.max - c.min) * n + 0.5);
+    case Curve::kLog: return c.min * dsp::math::Pow(c.max / c.min, n);
     case Curve::kCubic: return c.min + (c.max - c.min) * n * n * n;
     case Curve::kLinear: break;
     }
@@ -147,11 +149,11 @@ inline double FromNormalized(int index, double n) {
 
 inline double ToNormalized(int index, double value) {
     const ControlInfo& c = kControlInfo[static_cast<std::size_t>(index)];
-    value = value == value ? (value < c.min ? c.min : value > c.max ? c.max : value) : c.initial;
+    value = dsp::math::IsFinite(value) ? dsp::math::Clamp(value, c.min, c.max) : c.initial;
     if (c.curve == Curve::kLog)
-        return std::log(value / c.min) / std::log(c.max / c.min);
+        return dsp::math::Log(value / c.min) / dsp::math::Log(c.max / c.min);
     if (c.curve == Curve::kCubic)
-        return std::cbrt((value - c.min) / (c.max - c.min));
+        return dsp::math::Cbrt((value - c.min) / (c.max - c.min));
     return (value - c.min) / (c.max - c.min);
 }
 

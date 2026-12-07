@@ -9,7 +9,9 @@
 // (ChargeHighPass), because its constant is what the evidence gives.
 // State is double: the lowest corners are a few hertz at 192 kHz.
 
-#include <cmath>
+#include "ProtocodusDSP/Filters/OnePole.h"
+#include "ProtocodusDSP/Math/Builtins.h"
+#include "ProtocodusDSP/Math/FastMath.h"
 
 namespace protocodus::reboot {
 
@@ -20,8 +22,8 @@ public:
         double b0 = 1.0, b1 = 0.0, a1 = 0.0;
     };
 
-    // Setup, not real time: std::tan is a library call under -fno-builtin.
-    static Coefficients ComputeCoefficients(Kind kind, double cornerHz, double sampleRate) {
+    // Setup, not real time: prewarped bilinear coefficients without libm.
+    static Coefficients ComputeCoefficients(Kind kind, double cornerHz, double sampleRate) noexcept {
         if (kind == Kind::Pass)
             return {};
         // A corner at or past Nyquist (the console's 14 kHz at a 22 kHz
@@ -29,7 +31,7 @@ public:
         // taken just under Nyquist.
         if (cornerHz > 0.45 * sampleRate)
             cornerHz = 0.45 * sampleRate;
-        const double k = std::tan(3.141592653589793 * cornerHz / sampleRate);
+        const double k = dsp::math::Tan(dsp::math::kPi * cornerHz / sampleRate);
         const double a1 = (k - 1.0) / (k + 1.0);
         if (kind == Kind::HighPass) {
             const double b0 = 1.0 / (1.0 + k);
@@ -39,38 +41,34 @@ public:
         return { b0, b0, a1 };
     }
 
-    void Design(Kind kind, double cornerHz, double sampleRate) {
-        kind_ = kind;
-        const Coefficients c = ComputeCoefficients(kind, cornerHz, sampleRate);
-        b0_ = c.b0, b1_ = c.b1, a1_ = c.a1;
+    void Design(Kind kind, double cornerHz, double sampleRate) noexcept {
+        SetCoefficients(kind, ComputeCoefficients(kind, cornerHz, sampleRate));
     }
 
     void SetCoefficients(Kind kind, const Coefficients& c) noexcept {
         kind_ = kind;
-        b0_ = c.b0, b1_ = c.b1, a1_ = c.a1;
+        pole_.b0 = c.b0;
+        pole_.b1 = c.b1;
+        pole_.a1 = c.a1;
     }
 
-    void Reset() noexcept { x1_ = 0.0, y1_ = 0.0; }
+    void Reset() noexcept { pole_.Reset(); }
 
     // The state after `x` has stood at the input for ever.
     void Settle(double x) noexcept {
-        x1_ = x;
-        y1_ = kind_ == Kind::HighPass ? 0.0 : x;
+        pole_.x1 = x;
+        pole_.y1 = kind_ == Kind::HighPass ? 0.0 : x;
     }
 
-    double Process(double x) noexcept {
-        const double y = b0_ * x + b1_ * x1_ - a1_ * y1_;
-        x1_ = x;
-        y1_ = y;
-        return y;
-    }
+    double Process(double x) noexcept { return pole_.Process(x); }
 
     [[nodiscard]] Kind kind() const noexcept { return kind_; }
 
 private:
     Kind kind_ = Kind::Pass;
-    double b0_ = 1.0, b1_ = 0.0, a1_ = 0.0;
-    double x1_ = 0.0, y1_ = 0.0;
+    // MatchedPole is used only as a DF-I state/recurrence holder with bilinear-prewarped
+    // coefficients set via SetCoefficients (not its Nyquist-matched Set()); Low() flushes denormals.
+    dsp::filters::MatchedPole pole_;
 };
 
 // Pan Docs, Audio details, Obscure Behavior: out = in - capacitor;
@@ -78,8 +76,8 @@ private:
 // 4194304 / rate at another rate. The handheld board says which factor.
 class ChargeHighPass {
 public:
-    void Design(double factorPerClock, double sampleRate) {
-        factor_ = std::pow(factorPerClock, 4194304.0 / sampleRate);
+    void Design(double factorPerClock, double sampleRate) noexcept {
+        factor_ = dsp::filters::PoleAtRate(factorPerClock, sampleRate, 4194304.0);
     }
     void Reset() noexcept { capacitor_ = 0.0; }
     void Settle(double in) noexcept { capacitor_ = in; }
