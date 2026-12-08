@@ -48,6 +48,10 @@ WAVs are rendered and committed by hand after a change that alters them.
 
 ## Version history
 
+### 0.11.2 — 2026-12-08 — ProtocodusDSP v0.26.0 OnePoleSection first-order filters
+
+Pins ProtocodusDSP v0.26.0 (`2fcb6b8`) and backs `FirstOrder` and `FirstOrderPair` in `Source/DSP/Render/Filters.h` with `OnePoleSection` in place of the local `MatchedPole` / `MatchedPolePair` DF-I wrappers (`FirstOrderPair` runs two scalar `OnePoleSection` filters). Transposed DF-II operation reordering shifts FP64 rounding relative to 0.11.1 while preserving `0/0` LSB (`0.00 dB`) 24-bit PCM parity across all eight factory demos.
+
 ### 0.11.1 — 2026-12-07 — shared ProtocodusDSP v0.24.0 maths, filters, decimator, and smoothers
 
 Moves the engine's math, first-order filters, oversampling decimator, and trim/volume ramps onto ProtocodusDSP v0.24.0; the handheld's CMOS DAC-off fade uses the shared exponential in place of its Taylor approximation, moving two demos by 1 LSB in 24-bit PCM.

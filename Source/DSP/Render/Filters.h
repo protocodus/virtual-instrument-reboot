@@ -7,7 +7,8 @@
 // prewarped, so the digital corner is the analog one at every host rate.
 // The Game Boy's coupling capacitor is Pan Docs' own discrete form instead
 // (ChargeHighPass), because its constant is what the evidence gives.
-// State is double: the lowest corners are a few hertz at 192 kHz.
+// State is double (`OnePoleSection` TDF-II), and `OnePoleSection` enforces a
+// >= 5 Hz corner floor (`kPinBlockerHz = 5.0` sits on that floor, up to 0.45 * fs).
 
 #include "ProtocodusDSP/Filters/OnePole.h"
 #include "ProtocodusDSP/Math/Builtins.h"
