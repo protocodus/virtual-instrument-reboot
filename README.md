@@ -48,6 +48,10 @@ WAVs are rendered and committed by hand after a change that alters them.
 
 ## Version history
 
+### 1.0.0 — 2026-12-09 — first commercial release
+
+No change to the sound or the engine from 0.11.2: 1.0.0 is the engine that Reboot 1.0.0f1, the first Rack Extension release, ships.
+
 ### 0.11.2 — 2026-12-08 — ProtocodusDSP v0.26.0 OnePoleSection first-order filters
 
 Pins ProtocodusDSP v0.26.0 (`2fcb6b8`) and backs `FirstOrder` and `FirstOrderPair` in `Source/DSP/Render/Filters.h` with `OnePoleSection` in place of the local `MatchedPole` / `MatchedPolePair` DF-I wrappers (`FirstOrderPair` runs two scalar `OnePoleSection` filters). Transposed DF-II operation reordering shifts FP64 rounding relative to 0.11.1 while preserving `0/0` LSB (`0.00 dB`) 24-bit PCM parity across all eight factory demos.
