@@ -50,7 +50,7 @@ WAVs are rendered and committed by hand after a change that alters them.
 
 ### 1.0.0 — 2026-12-09 — first commercial release
 
-No change to the sound or the engine from 0.11.2: 1.0.0 is the engine that Reboot 1.0.0f1, the first Rack Extension release, ships.
+No change to the sound or the engine from 0.11.2: 1.0.0 is the engine that Reboot 1.0.0f2, the first Rack Extension release, ships.
 
 ### 0.11.2 — 2026-12-08 — ProtocodusDSP v0.26.0 OnePoleSection first-order filters
 
