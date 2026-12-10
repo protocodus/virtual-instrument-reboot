@@ -8,6 +8,7 @@
 #include "DSP/RebootPresets.h"
 #include "ParameterMatrix.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <memory>
@@ -90,10 +91,15 @@ public:
     Limits LimitsFor(const Case& c) const override {
         Limits limits;
         limits.ceiling = protocodus::OutputStage<2>::kCeiling + 1.0e-6f;
-        // The longest release either patch takes, and a margin.
+        // The longest release either patch takes, and a margin. With Sync
+        // (1.1.0) the Release is a note value, Release sync time's, at the
+        // engine's 120 BPM, as no tempo is set here: 1/1 takes 2 s.
+        constexpr double kReleaseSyncMs[8] = { 0.0, 31.25, 62.5, 125.0, 250.0, 500.0, 1000.0, 2000.0 };
         double release = 0.0;
         for (const auto* values : { &c.values, &c.base }) {
-            const double r = ToControls(*values)[kRelease];
+            const Controls v = ToControls(*values);
+            const int synced = static_cast<int>(std::lround(std::clamp(v[kReleaseSync], 0.0, 7.0)));
+            const double r = v[kSync] >= 0.5 ? kReleaseSyncMs[synced] : v[kRelease];
             release = r > release ? r : release;
         }
         const double seconds = release / 1000.0 + 0.5;
