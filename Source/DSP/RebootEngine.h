@@ -197,6 +197,9 @@ private:
     void ReleaseKey(int key);
     void FollowHeld();
     int StartNote(int key, int velocity, bool maySteal = true);
+    int StartMono(int key, int velocity);
+    void KeepMonoSet(int slot, int set) noexcept;
+    void ForgetMono() noexcept;
     void Retarget(int key, int velocity, bool glide);
     void Restart(Slot& n) const noexcept;
     void ReleaseSlot(int slot);
@@ -237,6 +240,16 @@ private:
     Key held_[128];
     int heldCount_ = 0;
     int mono_ = -1;                     // Mono and Arp: the note
+    // Mono: the last Mono note's key and, on each set, its glide and the
+    // frames the glide has left, going on after the note while sliding_
+    // (StartMono); whether there is a last note, and whether StartNote is
+    // starting a Mono note that glides from it.
+    int monoKey_ = 0;
+    double monoGlide_[2] = { 0.0, 0.0 };
+    int monoLeft_[2] = { 0, 0 };
+    bool sliding_[2] = { false, false };
+    bool monoKept_ = false;
+    bool glideIn_ = false;
 
     Controls controls_;
     int boards_ = 6;

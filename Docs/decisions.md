@@ -3,6 +3,57 @@
 What was decided, by whom and on what grounds. A direction chosen by ear is
 recorded as chosen by ear; a measured one names its measure.
 
+## 2026-12-10 — 1.1.0: Mono glides from the last note, always
+
+**Owner direction** (2026-12-10, relayed by the project's coordinator):
+"glide should not work on overlapping notes only - generally, in synths,
+it acts no matter what distance there is between the notes". Mono glided
+only on a legato move; a detached note started on its own pitch.
+
+- **Every Mono note glides** from the pitch the last Mono note's glide had
+  reached on each set's driver, whether that note is held, releasing or
+  silent (StartMono), over Glide's time. A glide the last note had not
+  finished goes on in the silence, as a mono synth's portamento holds the
+  last key's pitch and keeps sliding to it after the gate closes.
+- **Nothing to glide from** after a load, Reset, Panic or a revoicing (a
+  change that plays the held keys again): the first Mono note starts on its
+  own pitch. Glide 0, Poly and Arp are unchanged.
+- **The reach test** (`Reboot.ParameterReach`) found the frozen first form
+  wrong: a probe chord struck at once ends on its top key, so with a glide
+  frozen at the last note's end the probe after a long glide started where
+  the long glide had stopped, while the run that never changed did not.
+  Letting the glide go on in the silence, as an analog portamento does,
+  is what a synth plays and settles both runs alike.
+
+## 2026-12-10 — 1.1.0: a pitch sweep stops at about an octave
+
+**Owner direction** (2026-12-10, on a card): "Stop the pitch sweep once it
+has moved an octave": "The driver switches the sweep off at the step
+nearest an octave up or down, as a player routine could." A sweep ran on
+until the chip stopped it: on the handheld the period climbs to the top of
+the range and the channel turns off; on the console a rising sweep
+mutes under period 8.
+
+- **Ours, a player routine's technique**, on the chips' own rules: the
+  driver counts the sweep's steps from the documented clocks (the
+  handheld's DIV-APU from power-on, its sweep on steps 2 and 6; the
+  console's half frames from the frame counter's restart at the driver's
+  `$4017` write), picks the period nearest half or twice the trigger's
+  among those the note still plays at, and on the frame nearest it writes
+  the sweep off. It never reads the chip.
+- **The handheld** writes pace 0, keeping a falling sweep's subtract bit,
+  since clearing it after a subtraction turns CH1 off (Pan Docs, Obscure
+  Behavior). **The console** writes `$08`, as its boot already did: enable
+  clear, negate set, shift 0, whose target never passes `$7FF`, so the
+  channel is never muted by it.
+- **A step either side.** The driver writes on its frames only, so at the
+  paces whose steps come about as often as a frame or more often the stop
+  can land a step from the nearest; `Reboot.Engine` (TestSweepOctave) holds
+  every size and pace, up and down, on both boards to within one step.
+  The console's old test that a rising sweep was not muted under period 8
+  now checks that it stops near A5 and plays on.
+- No factory preset uses Sweep, so the presets and demos are unchanged.
+
 ## 2026-12-10 — 1.1.0: the envelope follows Sync
 
 **Owner direction** (2026-12-10, relayed by the project's coordinator):

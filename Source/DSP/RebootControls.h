@@ -45,7 +45,7 @@ enum Control : int {
     kVibratoDepth,      // cents either way; the mod wheel adds up to 50 more
     kVibratoRate,       // Hz
     kVibratoDelay,      // ms from a note's start before the vibrato begins
-    kGlide,             // ms a Mono legato note takes to reach its pitch
+    kGlide,             // ms a Mono note takes to reach its pitch from the last one's (from 1.1.0 every Mono note, legato or not)
     kBendRange,         // semitones the pitch wheel bends either way
     kVelocity,          // 0 every note at the level .. 1 level times velocity
     // The output.

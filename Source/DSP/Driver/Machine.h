@@ -241,9 +241,18 @@ public:
         }
     }
 
+    // The player's frame at `cycle`: the drivers' timer work, and what they
+    // do once a frame (the sweeps' stops), the next frame about a frame on.
     void ServiceAt(std::int64_t cycle) noexcept {
-        if (kind_ == BoardKind::Handheld)
+        std::int64_t num = 0, den = 1;
+        FramePeriod(num, den);
+        const std::int64_t next = cycle + (num + den - 1) / den;
+        if (kind_ == BoardKind::Handheld) {
             handheldDriver_.ServiceAt(handheld_, cycle);
+            handheldDriver_.Frame(handheld_, next);
+        } else if (kind_ == BoardKind::Console) {
+            consoleDriver_.Frame(console_, next);
+        }
     }
 
     [[nodiscard]] int QuantizeVolume(int channel, Voice voice, double gain) const noexcept {

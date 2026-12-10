@@ -109,6 +109,9 @@ public:
     [[nodiscard]] std::int64_t Now() const noexcept { return now_; }
     [[nodiscard]] int Out(int channel) const noexcept { return out_[channel]; }
     [[nodiscard]] int RegionIndex() const noexcept { return region_; }
+    // A pulse's period register t and whether its sweep unit mutes it (tests).
+    [[nodiscard]] int PulsePeriod(int i) const noexcept { return pulse_[i].period; }
+    [[nodiscard]] bool PulseMuted(int i) const noexcept { return pulse_[i].Muted(); }
 
     // A CPU read of $4015 at Now() (NESdev, APU Status; spec): returns length
     // status in bits 0-4, frame interrupt in bit 6 (cleared by reading), and

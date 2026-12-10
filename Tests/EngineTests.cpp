@@ -3,6 +3,7 @@
 
 #include "DSP/RebootEngine.h"
 #include "DSP/RebootPresets.h"
+#include "DSP/Driver/Machine.h"
 
 #include <algorithm>
 #include <cmath>
@@ -866,6 +867,66 @@ void TestModes() {
         Check(mid > a3 * 1.05 && mid < a4 * 0.95, "glide: no pitch between the keys mid-glide (" + std::to_string(mid) + ")");
         Check(std::fabs(Cents(Measure(a.left, a4, 48000.0, 54000, 72000), a4)) < 1.0, "glide: does not arrive");
     }
+    // Glide in 1.1.0: a Mono note that is not legato glides from the last
+    // Mono note's pitch too, after a gap and after silence; the first after
+    // a Reset or a Panic, and every note at Glide 0, starts on its pitch;
+    // and the same samples in any blocks.
+    {
+        Controls c = Plain(0);
+        c[kMode] = 1;
+        c[kGlide] = 500;
+        c[kRelease] = 0;
+        const double a3 = 131072.0 / 596.0, a4 = 131072.0 / 298.0;
+        const auto gliding = [&](const Audio& a, std::size_t from) {
+            const double mid = Measure(a.left, std::sqrt(a3 * a4), 48000.0, from + 6000, from + 9000);
+            return mid > a3 * 1.05 && mid < a4 * 0.95;
+        };
+        const auto arrives = [&](const Audio& a, std::size_t from) {
+            return std::fabs(Cents(Measure(a.left, a4, 48000.0, from + 30000, from + 48000), a4)) < 1.0;
+        };
+        const auto onPitch = [&](const Audio& a, std::size_t from) {
+            return std::fabs(Cents(Measure(a.left, a4, 48000.0, from + 2000, from + 5000), a4)) < 5.0;
+        };
+        // Detached, a key lifted before the next is struck.
+        const auto e = Fresh(c);
+        const Audio gap = Play(*e, { On(0, 57), Off(12000, 57), On(14400, 69) }, 72000);
+        Check(gliding(gap, 14400) && arrives(gap, 14400), "glide: a detached Mono note does not glide from the last");
+        // After a second of silence, the last note long ended.
+        Play(*e, { Off(0, 69), On(2400, 57), Off(12000, 57) }, 96000);
+        Check(e->Sounding() == 0, "glide: the last note has not ended");
+        const Audio silent = Play(*e, { On(0, 69) }, 72000);
+        Check(gliding(silent, 0) && arrives(silent, 0), "glide: a Mono note after silence does not glide from the last");
+        // Reset and Panic forget the last pitch.
+        Play(*e, { Off(0, 69), On(2400, 57), Off(12000, 57) }, 24000);
+        e->Reset();
+        const Audio reset = Play(*e, { On(0, 69) }, 24000);
+        Check(onPitch(reset, 0), "glide: the first Mono note after Reset glides");
+        Play(*e, { Off(0, 69), On(2400, 57), Off(12000, 57) }, 24000);
+        e->Panic();
+        const Audio panic = Play(*e, { On(0, 69) }, 24000);
+        Check(onPitch(panic, 0), "glide: the first Mono note after Panic glides");
+        // A glide the last note had not finished goes on in the silence:
+        // A4 cut short 50 ms into a second's glide from A3, two seconds of
+        // silence, then A4 again starts on its pitch.
+        {
+            Controls slow = c;
+            slow[kGlide] = 1000;
+            const auto s = Fresh(slow);
+            Play(*s, { On(0, 57), Off(9600, 57), On(12000, 69), Off(14400, 69) }, 14400 + 96000);
+            Check(s->Sounding() == 0, "glide: the cut note has not ended");
+            const Audio again = Play(*s, { On(0, 69) }, 24000);
+            Check(onPitch(again, 0), "glide: an unfinished glide does not go on in the silence");
+        }
+        // Glide 0: on its pitch at once.
+        c[kGlide] = 0;
+        const Audio none = Play(*Fresh(c), { On(0, 57), Off(12000, 57), On(14400, 69) }, 48000);
+        Check(onPitch(none, 14400), "glide: a detached Mono note glides at Glide 0");
+        // Any blocks.
+        c[kGlide] = 120;
+        const std::vector<Event> phrase = { On(0, 57), Off(9000, 57), On(13000, 64), Off(20000, 64), On(60000, 69), On(70000, 72), Off(80000, 72) };
+        Check(Play(*Fresh(c), phrase, 96000, 256).left == Play(*Fresh(c), phrase, 96000, 61).left,
+              "glide: detached Mono glides differ with the block size");
+    }
     // Arp: one voice stepping through the held keys, a step every Rate
     // frames.
     {
@@ -1469,7 +1530,13 @@ void TestChipUnits() {
         const Audio up = Play(*Fresh(n), { On(0, 69) }, 96000);
         const double after = Measure(up.left, 554.0, kRate, at(0.13), at(0.15));
         Check(after > 500.0, "console: the sweep up does not raise the pitch (" + std::to_string(after) + " Hz)");
-        Check(AcRms(up.left, at(1.5), at(1.9)) < 1.0e-3, "console: the swept pulse is not muted under period 8");
+        // From 1.1.0 the driver stops it at about an octave, A5, before its
+        // period falls under 8, where the sweep would mute it: 253 loses
+        // 253 >> 6 a step, and of 253, 250, ... 127, 125 the step nearest
+        // 126 is in reach (TestSweepOctave), within a few cents of A5.
+        const double held = Measure(up.left, 880.0, kRate, at(1.5), at(1.55));
+        Check(std::fabs(Cents(held, 880.0)) < 30.0 && AcRms(up.left, at(1.5), at(1.9)) > 0.5 * AcRms(up.left, at(0.13), at(0.15)),
+              "console: the sweep up does not stop at about an octave (" + std::to_string(held) + " Hz)");
     }
 
     // Sides: pulse 1 on the left only, pulse 2 on the right only (NR51
@@ -1916,6 +1983,137 @@ void TestAuthenticityEnhancements() {
 
 } // namespace
 
+// The sweeps stop at about an octave (1.1.0; owner, 2026-12-10): on both
+// boards' first pulse, every size and pace, up and down, from a low and a
+// high note, a Machine driven as the engine drives it (its frames between
+// blocks) ends on the period of the step nearest an octave off the
+// trigger's, or one either side, among the steps the chip plays (Pan Docs,
+// NR10; NESdev, APU Sweep), and plays on there. The handheld's falling
+// sweep keeps its subtract bit, so the stop never turns CH1 off (Pan Docs,
+// Obscure Behavior). A note the sweep silences at its trigger stays silent,
+// as the chip leaves it.
+void TestSweepOctave() {
+    constexpr int kRate = 16000, kBlock = 256;
+    for (int board = 0; board < 2; ++board) {
+        const std::string name = board == 0 ? "handheld" : "console";
+        Machine m;
+        m.Prepare(kRate);
+        const MachineSettings settings { board == 0 ? BoardKind::Handheld : BoardKind::Console, 0, 0, 4, 0 };
+        std::int64_t num = 0, den = 1;
+        int checked = 0;
+        for (const double hz : { 220.0, 880.0 })
+            for (int size = 1; size <= 7; ++size)
+                for (const int sign : { 1, -1 })
+                    for (int pace = 1; pace <= (board == 0 ? 7 : 8); ++pace) {
+                        m.Reset(settings);
+                        m.FramePeriod(num, den);
+                        ChannelSettings s;
+                        s.voice = Voice::Pulse;
+                        s.volume = 15;
+                        s.shape = 2;
+                        s.sweep = sign * size;
+                        s.sweepPace = pace;
+                        Check(m.PeriodFor(0, Voice::Pulse, hz, 2, s.period), name + ": no period for the note");
+                        // The chip's periods, step by step, as counts (the
+                        // pitch's divisor), and the first step that silences
+                        // the pulse (-1 none; 0 at the trigger).
+                        const int shift = 8 - size;
+                        std::vector<int> counts;
+                        int dead = -1;
+                        if (board == 0) {
+                            const bool down = sign < 0;
+                            int x = 2048 - static_cast<int>(s.period);
+                            const auto next = [&](int v) { return down ? v - (v >> shift) : v + (v >> shift); };
+                            counts.push_back(2048 - x);
+                            if (next(x) > 2047)
+                                dead = 0;
+                            while (dead < 0 && counts.size() < 4000 && next(x) != x) {
+                                x = next(x);
+                                counts.push_back(2048 - x);
+                                if (next(x) > 2047)
+                                    dead = static_cast<int>(counts.size()) - 1;
+                            }
+                        } else {
+                            const bool up = sign > 0;
+                            int period = static_cast<int>(s.period);
+                            const auto target = [&](int v) { return up ? v - (v >> shift) - 1 : v + (v >> shift); };
+                            const auto muted = [&](int v) { return v < 8 || target(v) > 0x7FF; };
+                            counts.push_back(period + 1);
+                            if (muted(period))
+                                dead = 0;
+                            while (dead < 0 && counts.size() < 4000 && std::max(0, target(period)) != period) {
+                                period = std::max(0, target(period));
+                                counts.push_back(period + 1);
+                                if (muted(period))
+                                    dead = static_cast<int>(counts.size()) - 1;
+                            }
+                        }
+                        const auto miss = [&](int k) {
+                            const double r = counts[k] <= counts[0] ? 2.0 * counts[k] / counts[0] : counts[k] / (2.0 * counts[0]);
+                            return std::fabs(std::log2(r));
+                        };
+                        const int heard = dead < 0 ? static_cast<int>(counts.size()) : dead;
+                        int stop = 0;
+                        for (int k = 1; k < heard; ++k)
+                            if (miss(k) < miss(stop))
+                                stop = k;
+                        // Long enough for the stop and a second on: a step
+                        // every pace 128ths of a second, or pace half frames.
+                        const double stepSeconds = board == 0 ? pace / 128.0 : pace * 14915.0 / 1789773.0;
+                        const double seconds = (stop + 3) * stepSeconds + 1.5;
+                        std::vector<float> left(kBlock), right(kBlock);
+                        std::int64_t tickNum = m.Now() * den, last = -1, settled = -1;
+                        bool started = false;
+                        const int blocks = static_cast<int>(seconds * kRate / kBlock) + 1;
+                        for (int b = 0; b < blocks; ++b) {
+                            const std::int64_t end = m.CycleAt(kBlock);
+                            for (std::int64_t tick = (tickNum + den - 1) / den; tick < end; tick = (tickNum + den - 1) / den) {
+                                m.RunTo(tick);
+                                m.ServiceAt(tick);
+                                if (!started) {
+                                    m.Start(0, s);
+                                    started = true;
+                                }
+                                tickNum += num;
+                            }
+                            m.Render(kBlock, Path::Line, left.data(), right.data());
+                            if (b == blocks - kRate / kBlock)   // a second before the end
+                                settled = board == 0 ? m.HandheldBoard().Chip().SquarePeriod(0) : m.ConsoleBoard().Apu().PulsePeriod(0);
+                        }
+                        last = board == 0 ? m.HandheldBoard().Chip().SquarePeriod(0) : m.ConsoleBoard().Apu().PulsePeriod(0);
+                        const int count = board == 0 ? 2048 - static_cast<int>(last) : static_cast<int>(last) + 1;
+                        const bool plays = board == 0 ? m.HandheldBoard().Chip().SquareOn(0) : !m.ConsoleBoard().Apu().PulseMuted(0);
+                        const std::string what = name + " " + std::to_string(static_cast<int>(hz)) + " Hz, sweep "
+                                                 + std::to_string(sign * size) + " pace " + std::to_string(pace);
+                        if (dead == 0) {
+                            Check(!plays, what + ": the chip's silence at the trigger is not kept");
+                            continue;
+                        }
+                        const auto at = std::find(counts.begin(), counts.end(), count);
+                        const int reached = at == counts.end() ? -1 : static_cast<int>(at - counts.begin());
+                        Check(reached >= 0 && std::abs(reached - stop) <= 1,
+                              what + ": stops at step " + std::to_string(reached) + ", not within one of " + std::to_string(stop));
+                        Check(plays, what + ": the pulse does not play on after the stop");
+                        Check(settled == last, what + ": the period still moves a second before the end");
+                        ++checked;
+                    }
+        Check(checked > 150, name + ": too few sweeps checked (" + std::to_string(checked) + ")");
+    }
+
+    // The stops in any blocks: the same samples.
+    for (int board = 0; board < 2; ++board) {
+        Controls c = Plain(board);
+        c[kSweep] = 3;
+        c[kSweepPace] = 1;
+        Check(Play(*Fresh(c), Phrase(), 48000, 256).left == Play(*Fresh(c), Phrase(), 48000, 61).left,
+              std::string(board == 0 ? "handheld" : "console") + ": the sweep's stop differs with the block size");
+        c[kSweep] = -5;
+        c[kSweepPace] = 2;
+        Check(Play(*Fresh(c), Phrase(), 48000, 256).left == Play(*Fresh(c), Phrase(), 48000, 61).left,
+              std::string(board == 0 ? "handheld" : "console") + ": the falling sweep's stop differs with the block size");
+    }
+}
+
 int main() {
     TestPartitionAndDeterminism();
     TestTrimAutomationPartition();
@@ -1940,6 +2138,7 @@ int main() {
     TestReset();
     TestEnvelope();
     TestChipUnits();
+    TestSweepOctave();
     TestCartridgeUnits();
     TestLoad();
     TestHeldWaves();
