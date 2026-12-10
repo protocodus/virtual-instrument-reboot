@@ -626,9 +626,12 @@ void TestLegatoRange() {
             const Audio low = Play(*e, { On(0, 21) }, 48000); // A0 needs wave or triangle.
             const double hz = Measure(low.left, 27.5, 48000.0, 16000, 48000);
             Check(std::fabs(Cents(hz, 27.5)) < 5.0, which + ": downward legato landed at " + std::to_string(hz) + " Hz");
+            // From 1.1.1 the key-down starts the attack again (TestMonoRetrigger),
+            // heard on the handheld's wave; the console's triangle has no
+            // volume to climb (it is on or off), so A0 there is at once full.
             const double full = Rms(low.left, 36000, 48000);
-            Check(full > 0.005 && Rms(low.left, 16000, 22000) > 0.8 * full,
-                  which + ": legato channel handoff restarted the attack");
+            Check(full > 0.005 && (board != 0 || Rms(low.left, 2000, 6000) < 0.8 * full),
+                  which + ": a legato key-down did not start the attack again");
 
             const Audio high = Play(*e, { Off(0, 21) }, 48000); // Back to the held A2.
             const double back = Measure(high.left, 110.0, 48000.0, 16000, 48000);
@@ -642,6 +645,18 @@ void TestLegatoRange() {
                                           : (m.ConsoleBoard().Apu().Out(0) | m.ConsoleBoard().Apu().Out(1)) != 0;
             }
             Check(pulseActive && e->Sounding() == 1, which + ": returning to A2 did not hand the voice back to pulse");
+
+            // A channel handoff with no key-down keeps the envelope where it
+            // is: E2 on pulse, at full sustain, bent an octave down to E1,
+            // under both pulses' floors, moves to the wave or triangle.
+            c[kBendRange] = 12;
+            const auto b = Fresh(c);
+            Play(*b, { On(0, 40) }, 48000);
+            const Audio bent = Play(*b, { Bend(0, -1.0) }, 48000);
+            const double e1 = Measure(bent.left, 41.2034, 48000.0, 16000, 48000);
+            Check(std::fabs(Cents(e1, 41.2034)) < 5.0, which + ": the bend's handoff landed at " + std::to_string(e1) + " Hz");
+            const double held = Rms(bent.left, 36000, 48000);
+            Check(held > 0.005 && Rms(bent.left, 16000, 22000) > 0.8 * held, which + ": the bend's channel handoff restarted the attack");
         }
     }
 }
@@ -2114,6 +2129,84 @@ void TestSweepOctave() {
     }
 }
 
+// 1.1.1: every Mono key-down starts the envelope again, held key under it
+// or not (owner, 2026-12-10: "use retrigger mode i guess? since if we alter
+// the same pair of notes quickly, the envelope ends soon and instrument
+// becomes silent"). A two-key trill on a patch that decays to silence keeps
+// sounding at every note, overlapped or detached, on each board with either
+// envelope; a return to a held key when the top one lifts starts it again;
+// and the same samples come out in any blocks.
+void TestMonoRetrigger() {
+    for (int board : { 0, 1, 2 })
+        for (int envelope : { 0, 1 })
+            for (bool overlap : { true, false }) {
+                Controls c = Plain(board);
+                c[kBoards] = 1;
+                c[kMode] = 1;
+                c[kGlide] = 30;
+                c[kDecay] = 300;
+                c[kSustain] = 0;
+                c[kRelease] = 200;
+                c[kEnvelope] = envelope;
+                const int ioi = 4800, len = overlap ? 5280 : 2400;
+                std::vector<Event> ev;
+                for (int i = 0; i < 16; ++i) {
+                    ev.push_back(On(i * ioi, i % 2 ? 67 : 60));
+                    ev.push_back(Off(i * ioi + len, i % 2 ? 67 : 60));
+                }
+                std::sort(ev.begin(), ev.end(), [](const Event& a, const Event& b) { return a.at < b.at; });
+                const Audio a = Play(*Fresh(c), ev, 16 * ioi + 4800, 64);
+                const std::string which = "mono retrigger, board " + std::to_string(board) + (envelope ? ", chip" : ", driver")
+                    + (overlap ? ", overlapped" : ", detached");
+                // Each note from 10 ms to 50 ms after its strike, against the first.
+                const double first = Rms(a.left, 480, 2400);
+                Check(first > 0.005, which + ": the first note is silent");
+                double quietest = first;
+                for (int i = 1; i < 16; ++i)
+                    quietest = std::min(quietest, Rms(a.left, static_cast<std::size_t>(i * ioi + 480), static_cast<std::size_t>(i * ioi + 2400)));
+                Check(quietest > 0.5 * first, which + ": a note of the trill sounds " + std::to_string(Db(quietest / first)) + " dB under the first");
+                if (overlap)
+                    Check(Play(*Fresh(c), ev, 16 * ioi + 4800, 256).left == Play(*Fresh(c), ev, 16 * ioi + 4800, 61).left,
+                          which + ": the trill differs with the block size");
+            }
+    // The top key lifts after the envelope has run out: the held key under
+    // it sounds again from the start.
+    {
+        Controls c = Plain(0);
+        c[kBoards] = 1;
+        c[kMode] = 1;
+        c[kDecay] = 300;
+        c[kSustain] = 0;
+        const Audio a = Play(*Fresh(c), { On(0, 60), On(4800, 67), Off(48000, 67) }, 72000);
+        const double first = Rms(a.left, 480, 2400);
+        Check(Rms(a.left, 48480, 50400) > 0.5 * first, "mono retrigger: a return to the held key does not sound again");
+    }
+}
+
+// 1.1.1: Double wins over Spread. Double folds each set to one side, which
+// sums Spread's left and right pulses back together at half their level, so
+// with Double on, Spread is ignored and a chord on the handheld's pulses
+// plays as it does with Spread off.
+void TestDoubleSpread() {
+    Controls c = Plain(0);
+    c[kBoards] = 1;
+    c[kDouble] = 1;
+    c[kDetune] = 8;
+    const std::vector<Event> chord = { On(0, 60), On(0, 67), Off(36000, 60), Off(36000, 67) };
+    c[kSides] = 0;
+    const Audio plain = Play(*Fresh(c), chord, 48000);
+    c[kSides] = 1;
+    const Audio spread = Play(*Fresh(c), chord, 48000);
+    Check(Rms(plain.left, 4800, 33600) > 0.005, "double: the chord is silent");
+    Check(spread.left == plain.left && spread.right == plain.right,
+          "double + spread: Spread is heard with Double on (" + std::to_string(Db(Rms(spread.left, 4800, 33600) / Rms(plain.left, 4800, 33600))) + " dB)");
+    // Without Double, Spread still parts the pulses.
+    c[kDouble] = 0;
+    const Audio single = Play(*Fresh(c), chord, 48000);
+    c[kSides] = 0;
+    Check(Play(*Fresh(c), chord, 48000).left != single.left, "spread: no longer heard without Double");
+}
+
 int main() {
     TestPartitionAndDeterminism();
     TestTrimAutomationPartition();
@@ -2126,6 +2219,8 @@ int main() {
     TestDouble();
     TestVoices();
     TestModes();
+    TestMonoRetrigger();
+    TestDoubleSpread();
     TestLegatoRange();
     TestPolyRange();
     TestInactiveMachineControls();

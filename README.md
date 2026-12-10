@@ -50,6 +50,21 @@ WAVs are rendered and committed by hand after a change that alters them.
 
 ## Version history
 
+### 1.1.1 — 2026-12-10 — Mono starts every note, and Double wins over Spread
+
+- **Every Mono key-down starts the envelope again**, whether or not the
+  key before it is still held, as a mono synth's retrigger does. A fast
+  trill overlaps its keys, and on a patch whose envelope falls, the legato
+  moves left the envelope running and the trill fell silent after a few
+  notes. A return to a key still held, when the top key lifts, starts it
+  again too. The pitch still glides from where it is, and Arp keeps its
+  Arp retrigger. Buzz Lead's demo changes.
+- **Double wins over Spread.** Double folds each set to one side, which
+  summed Spread's left and right pulses back together 6 dB down, so with
+  Double on the engine ignores Spread and the handheld plays as with
+  Sides Both. Without Double, Spread is unchanged. No factory preset uses
+  the two together.
+
 ### 1.1.0 — 2026-12-10 — a synced envelope, an octave's sweep, and glide on every Mono note
 
 - **With Sync, the envelope keeps time too.** Three controls join at the
@@ -560,7 +575,9 @@ register are jumped ahead exactly when it can be (`Chips/Lfsr.h`).
   level sits 3 % above the first's. Detune pulls the two sets' crystals
   apart, half of it either way, so the whole unit runs fast or slow: its
   pitch, its frames and its envelopes together, the period registers
-  unchanged. A change of Double resets the units.
+  unchanged. A change of Double resets the units. With Double on, Sides
+  Spread is ignored (1.1.1): each set is folded to one side, which would
+  sum Spread's two sides back together.
 - **CPU** on the development container (Release, GCC 13.3), six held keys
   on each preset at 48 kHz, measured on 0.2.3: 0.16 % of a core on average
   and 0.9 % at worst (Disk Organ's four consoles) at 1x; 1.1 % and 2.4 % at
@@ -624,10 +641,15 @@ machine blackbox.
   handheld pulses and noise step by `$08` zombie writes). On handheld CH1/CH2
   and noise, switching 15/7-bit LFSR width retriggers cleanly to prevent all-1s
   lock-up, and retriggering a silent `$08`-parked channel skips redundant `$08`
-  writes so DMG zombie mode cannot blip `0 -> 1` before trigger. Mono's legato
-  notes keep their envelope; each Arp step starts it again, unless Arp
-  retrigger is off (LSDj keeps the two apart: its chord command moves the
-  pitch, and a retrigger is another command).
+  writes so DMG zombie mode cannot blip `0 -> 1` before trigger. From 1.1.1
+  every Mono key-down starts the envelope again, a held key under it or not,
+  as a mono synth's retrigger does (ours: a fast trill overlaps its keys,
+  and a decaying envelope left running fell silent), and so does a return
+  to a held key when the top one lifts; a channel handoff with no key-down,
+  such as a bend under the pulses' floor, keeps the envelope where it is.
+  Each Arp step starts it again, unless Arp retrigger is off (LSDj keeps the
+  two apart: its chord command moves the pitch, and a retrigger is another
+  command).
 - **The chips' own envelopes.** **Envelope** Chip hands a note's volume to
   its channel's envelope unit where it has one, and the trigger starts it:
   the handheld's pulses and noise (`NRx2`, a step every 1 to 7 64ths of a
@@ -671,7 +693,9 @@ machine blackbox.
   shift 0, which never mutes the channel and leaves its period where the
   sweep put it). **Sides** Spread writes `NR51` so the handheld's first
   pulse plays on the left only and its second on the right only, the wave
-  and noise on both.
+  and noise on both. From 1.1.1 Double wins: with Double on, Spread is
+  ignored (ours), since Double folds each set to one side, which would sum
+  the two pulses back together 6 dB down.
 - **Voices.** One voice plays up to eight machines of one board
   (**Boards**, 6 by default), with its revision, expansion, bias and path. A
   chord packs onto the free channels of a machine already holding a key
@@ -683,7 +707,8 @@ machine blackbox.
   pitched parts once every channel of the part is held, as one machine
   plays a chord on its unlike voices (mGB's POLY channel plays the
   handheld's two pulses and wave so); the noise takes no part.
-  **Mode** is Poly, Mono (one voice, legato, every note gliding from the
+  **Mode** is Poly, Mono (one voice, every key-down starting the envelope
+  again from 1.1.1, every note gliding from the
   last Mono note's pitch, held or not, by Glide; ours, from 1.1.0, as a
   mono synth's portamento does, and an unfinished glide goes on in the
   silence; the first note after a load, Reset or Panic starts on its own
@@ -735,7 +760,7 @@ machine blackbox.
 | Arp retrigger | Off, On | whether each arpeggio step starts the envelope again |
 | Envelope | Driver, Chip | who steps the volume: the driver each frame, or the channel's own envelope unit from its trigger |
 | Sweep, Sweep pace | -7 to 7; 1 to 8 | the pulses' pitch sweep from each note's start, up to about an octave (+ up, − down, a step's size 8 minus the shift), and its steps apart |
-| Sides | Both, Spread | the handheld's channels on both sides, or its first pulse left and its second right |
+| Sides | Both, Spread | the handheld's channels on both sides, or its first pulse left and its second right; ignored with Double on |
 | Load | Line input, Headphones | what the handheld's socket drives on Line |
 | Sync | Off, On | Arp rate, Vibrato rate, Vibrato delay, Glide, Attack, Decay and Release as note values at the song's tempo, on the driver's ticks |
 | Arp sync rate | 1/64, 1/32T, 1/32, 1/16T, 1/16, 1/8T, 1/8, 1/4 | an arpeggio step, with Sync |

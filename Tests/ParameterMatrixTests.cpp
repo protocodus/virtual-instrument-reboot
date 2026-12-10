@@ -201,6 +201,12 @@ public:
             // The detune parts the two sets, so it is heard only with Double.
             with({ { kDouble, 1 } });
             break;
+        case kSides:
+            // Spread is heard only without Double (1.1.1): Double folds each
+            // set to one side, which would sum Spread's sides back together,
+            // so the engine ignores Spread while Double is on.
+            with({ { kDouble, 0 } });
+            break;
         case kArpOrder:
             with({ { kMode, 2 } });
             if (static_cast<int>(FromNormalized(static_cast<int>(index), value) + 0.5) == 3) {

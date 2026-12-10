@@ -98,7 +98,10 @@ void Engine::Apply(bool forceReset) {
     envelope_ = dsp::math::Clamp(Round(c[kEnvelope]), 0, 1);
     sweep_ = dsp::math::Clamp(Round(c[kSweep]), -7, 7);
     sweepPace_ = dsp::math::Clamp(Round(c[kSweepPace]), 1, 8);
-    spread_ = c[kSides] >= 0.5;
+    // Double wins over Spread (1.1.1): Double folds each set to one side,
+    // which would sum Spread's left and right pulses back together at half
+    // their level, a 6 dB loss and no stereo. **ours**
+    spread_ = c[kSides] >= 0.5 && !double_;
     sync_ = c[kSync] >= 0.5;
     arpSync_ = dsp::math::Clamp(Round(c[kArpSync]), 0, 7);
     vibratoSync_ = dsp::math::Clamp(Round(c[kVibratoSync]), 0, 7);
@@ -477,6 +480,14 @@ void Engine::Strike(Key& note) {
         break;
     case 1:
         if (mono_ >= 0 && slots_[mono_].gate) {
+            // 1.1.1: every key-down starts the envelope again, the held key
+            // under it or not, as a mono synth's retrigger does: a fast trill
+            // overlaps its keys, and without it the envelope ran out and the
+            // trill fell silent (owner, 2026-12-10: "use retrigger mode i
+            // guess? since if we alter the same pair of notes quickly, the
+            // envelope ends soon and instrument becomes silent"). The pitch
+            // still glides from where it is. **ours**
+            Restart(slots_[mono_]);
             Retarget(key, velocity, true);
         } else {
             if (mono_ >= 0)
@@ -538,7 +549,7 @@ void Engine::ReleaseKey(int key) {
             ReleaseSlot(s);
 }
 
-// Mono uses the newest remaining key. Arp keeps its current step until
+// Mono uses the newest remaining key, from the start of its envelope. Arp keeps its current step until
 // the next frame due; both start their release on the last sounding pitch.
 void Engine::FollowHeld() {
     if (heldCount_ == 0) {
@@ -546,10 +557,13 @@ void Engine::FollowHeld() {
             ReleaseSlot(mono_);
     } else if (mode_ == 1) {
         const Key& top = held_[heldCount_ - 1];
-        if (mono_ < 0)
+        if (mono_ < 0) {
             mono_ = StartMono(top.key, top.velocity);
-        else if (slots_[mono_].key != top.key)
+        } else if (slots_[mono_].key != top.key) {
+            // The return to a held key starts its envelope again too (1.1.1).
+            Restart(slots_[mono_]);
             Retarget(top.key, top.velocity, true);
+        }
     }
 }
 

@@ -3,6 +3,40 @@
 What was decided, by whom and on what grounds. A direction chosen by ear is
 recorded as chosen by ear; a measured one names its measure.
 
+## 2026-12-10 — 1.1.1: Mono retriggers on every key-down
+
+**Owner direction** (2026-12-10, relayed by the project's coordinator):
+"when switching or plying note too fast, the instrument does not react",
+then, on the cause found, "use retrigger mode i guess? since if we alter
+the same pair of notes quickly, the envelope ends soon and instrument
+becomes silent". A legato Mono move changed the pitch only, so a fast
+trill, which overlaps its keys, rode one envelope: on a patch that decays
+to Sustain 0 at Decay 300 ms, a 100 ms trill fell under -80 dBFS by its
+fourth note and stayed silent on every board with either envelope.
+
+- **Every Mono key-down starts the envelope again** (attack from the start,
+  as a new note's), whether or not the previous key is still held; so
+  does the return to a still-held key when the top key lifts. In Chip the
+  trigger is written as a Poly note's, with no further quirk. Glide still
+  applies, from the pitch the note had reached.
+- **Kept:** a channel handoff with no key-down (a bend under the pulses'
+  floor) keeps the envelope where it is; Arp keeps its Arp retrigger.
+- **Moved:** Buzz Lead's demo (Mono, Decay 250 ms, Sustain 12). The other
+  Mono presets' demos do not overlap their keys.
+
+## 2026-12-10 — 1.1.1: Double wins over Spread
+
+**Owner direction** (2026-12-10, relayed by the project's coordinator):
+"do double and spread go well together? i do not think so. maybe we should
+disable one when other is active", and the coordinator's choice that
+Double wins. Double folds each set to one side, so Spread's left and right
+pulses were summed back together, 6 dB under Sides Both, with no stereo.
+
+- **With Double on, the engine ignores Spread**, and a handheld chord plays
+  as with Sides Both, bit for bit. Without Double, Spread is unchanged.
+- `Reboot.ParameterReach` checks Spread with Double off; a Rack panel dims
+  Spread while Double is on.
+
 ## 2026-12-10 — 1.1.0: Mono glides from the last note, always
 
 **Owner direction** (2026-12-10, relayed by the project's coordinator):
