@@ -227,23 +227,37 @@ private:
             const double pd = static_cast<double>(p), dd = static_cast<double>(d);
             const double f = clock * dd / (pd * (pd + dd));
             const double error = f > hz ? f / hz : hz / f;
-            const double a = (pd + dd) / dd;
-            double stray = a > ratio ? a / ratio : ratio / a;
-            stray = Log2Approx(stray) + (p % d == 0 ? 0.0 : 1.0 / a);
             const bool close = error <= kClose, bestClose = found && bestError <= kClose;
-            const bool better = !found || (close && !bestClose) || (close && bestClose && stray < bestStray)
-                || (!close && !bestClose && error < bestError);
-            if (better) {
-                found = true;
-                bestError = error;
-                bestStray = stray;
-                best = ((p - kMinPeriod) << 16) | (p + d - kMinPeriod);
+            // Rule a pair out before its stray, which only ranks pairs in
+            // tune: most of the thousand looked at are not, and the stray's
+            // division and logarithm were most of a note-on's cost.
+            if (found && (close ? false : bestClose || !(error < bestError)))
+                return;
+            double stray = 0.0;
+            if (close) {
+                const double a = (pd + dd) / dd;
+                stray = a > ratio ? a / ratio : ratio / a;
+                stray = Log2Approx(stray) + (p % d == 0 ? 0.0 : 1.0 / a);
+                if (bestClose && !(stray < bestStray))
+                    return;
             }
+            found = true;
+            bestError = error;
+            bestStray = stray;
+            best = ((p - kMinPeriod) << 16) | (p + d - kMinPeriod);
         };
         for (std::int64_t a = 3; a <= 2 * ratio; ++a) {
             const auto k = static_cast<std::int64_t>(clock / (static_cast<double>(a * (a - 1)) * hz));
             consider((a - 1) * k, k);
             consider((a - 1) * (k + 1), k + 1);
+        }
+        // An exact pair at the ratio itself strays not at all, and only a
+        // smaller stray replaces the best: in tune, nothing can beat it.
+        // Through the bass the exact pairs are fine enough to reach it, and
+        // the search near the ratio, most of a note-on's cost, is skipped.
+        if (found && bestError <= kClose && bestStray == 0.0) {
+            period = best;
+            return true;
         }
         const auto centre = static_cast<std::int64_t>(clock / (ratio * hz) + 0.5);
         const std::int64_t reach = centre / 8 < 32 ? 32 : centre / 8 > 256 ? 256 : centre / 8;
