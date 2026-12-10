@@ -70,6 +70,9 @@ public:
     [[nodiscard]] bool DacOn(int channel) const noexcept { return dac_[channel]; }
     [[nodiscard]] std::uint8_t Panning() const noexcept { return nr51_; }   // NR51
     [[nodiscard]] std::uint8_t MasterVolume() const noexcept { return nr50_; }  // NR50
+    // A pulse's period register x and whether it plays (tests).
+    [[nodiscard]] int SquarePeriod(int i) const noexcept { return square_[i].period; }
+    [[nodiscard]] bool SquareOn(int i) const noexcept { return square_[i].on; }
 
     template <class Sink>
     void Run(std::int64_t to, Sink& sink) {

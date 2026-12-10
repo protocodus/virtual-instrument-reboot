@@ -112,6 +112,11 @@ public:
         return count_ == 0 && nextCycle_ <= now;
     }
 
+    // The cycle a write made now lands on: now, or after the writes before it.
+    [[nodiscard]] std::int64_t NextFree(std::int64_t now) const noexcept {
+        return nextCycle_ > now ? nextCycle_ : now;
+    }
+
     void MarkImmediate(std::int64_t now, int stepCycles, std::uint16_t address, std::uint8_t value) noexcept {
         nextCycle_ = now + stepCycles;
         lastAddress_ = address;

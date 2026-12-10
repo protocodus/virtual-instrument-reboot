@@ -17,7 +17,8 @@
 // - The chip's own units, when the playing layer asks for them: the pulses'
 //   and the noise's envelope (NRx2), taken at a trigger; CH1's sweep (NR10),
 //   written before a trigger, after which the driver leaves CH1's period to
-//   it; and the sides each channel goes to (NR51), written as they change.
+//   it, and stops at about an octave (from 1.1.0, Frame); and the sides each
+//   channel goes to (NR51), written as they change.
 
 #include "../Boards/Handheld.h"
 #include "DriverTypes.h"
@@ -47,9 +48,17 @@ public:
         isrStepPeriod_ = 0;
         nr51_ = 0xFF;
         nr10_ = 0x00;
+        watch_ = SweepWatch {};
 
         // A sound driver's start: power on, full master volume, every
         // channel to both sides, the sweep off (Pan Docs, Audio registers).
+        // Powering on makes DIV-APU's next event its step 0 (gbdev wiki,
+        // Power control), and DIV, which runs from the unit's reset, puts
+        // those events every 8192 cycles: the sweep's clocks, steps 2 and
+        // 6, fall every 32768 from the third (gbdev wiki, Frame Sequencer).
+        const std::int64_t on = h.NextWriteCycle();
+        const std::int64_t first = on <= gb::kDivApuPeriod ? 1 : (on + gb::kDivApuPeriod - 1) / gb::kDivApuPeriod;
+        sweepOrigin_ = (first + 2) * gb::kDivApuPeriod;
         h.Write(0xFF26, 0x80);
         h.Write(0xFF24, 0x77);
         h.Write(0xFF25, 0xFF);
@@ -154,9 +163,15 @@ public:
             h.Write(base + 3, static_cast<std::uint8_t>(x & 0xFF));
             if (sh.active && nrx2 != sh.nrx2)
                 h.Write(base + 2, nrx2);
+            const std::int64_t trigger = h.NextWriteCycle();
             h.Write(base + 4, static_cast<std::uint8_t>(0x80 | ((x >> 8) & 7)));
             Took(sh, s, volume, s.shape & 3, nrx2);
             sh.sweep = channel == 0 && nr10_ != 0;
+            if (channel == 0) {
+                Watch(trigger, x);
+                // A stop before the first frame is written at once.
+                Frame(h, h.Now() + Handheld::kFrameCycles);
+            }
         } else if (channel == 2) {
             WriteWave(h, s, true);
         } else {
@@ -217,6 +232,46 @@ public:
         }
     }
 
+    // A frame of the player's, the next at about `next`: CH1's sweep
+    // stopped at about an octave.
+    //
+    // Ours (1.1.0; owner, 2026-12-10), a player routine's technique: the
+    // chip's sweep unit runs as it does, and the driver counts its
+    // iterations from the rules and clocks the documents give (Pan Docs,
+    // NR10; gbdev wiki, Frame Sequencer), as a routine reading DIV could.
+    // Of the periods the sweep reaches while CH1 still plays, the one
+    // nearest half or twice the trigger's count (an octave up or down) is
+    // its stop; at the frame nearest it the driver writes pace 0, which
+    // stops iterations at once (Pan Docs, NR10). A falling sweep keeps its
+    // subtract bit: clearing it after a subtraction turns the channel off
+    // (Pan Docs, Obscure Behavior). CH1's period stays where the sweep left
+    // it until the next trigger. At paces 1 and 2 the sweep steps more often
+    // than the 59.7 Hz frame, so the stop can land a step either side.
+    void Frame(Handheld& h, std::int64_t next) noexcept {
+        if (!watch_.on)
+            return;
+        SweepCount& now = watch_.count;
+        now.RunTo(h.NextWriteCycle(), sweepOrigin_);
+        if (!now.on) {
+            watch_.on = false;
+            return;
+        }
+        bool stop = now.steps >= watch_.target;
+        if (!stop) {
+            SweepCount later = now;
+            later.RunTo(next, sweepOrigin_);
+            // Off before the next frame, or past the stop by then: of this
+            // frame and the next, the one within a step of the stop, and of
+            // two such the nearer an octave.
+            stop = !later.on || (later.steps > watch_.target && Sooner(now, later));
+        }
+        if (stop) {
+            nr10_ = static_cast<std::uint8_t>(now.reg & 0x08);
+            h.Write(0xFF10, nr10_);
+            watch_.on = false;
+        }
+    }
+
     // Silence, keeping the DAC on (Pan Docs: turning a DAC off pops); after
     // an envelope, by a trigger at volume 0.
     void Stop(Handheld& h, int channel) noexcept {
@@ -233,6 +288,114 @@ public:
 
 private:
     enum class WaveRamKind : std::uint8_t { None, Pulse, Wave, AllMax };
+
+    // CH1's sweep unit as the driver counts it (Pan Docs, NR10 and Obscure
+    // Behavior; spec): from a trigger, an iteration every `pace` clocks,
+    // each x +/- x >> shift; past $7FF the channel stops, and the check
+    // runs again on the period just written.
+    struct SweepCount {
+        std::uint8_t reg = 0;    // NR10
+        int x = 0;               // the period register, 2048 - the count
+        int timer = 8, pace = 0, steps = 0;
+        bool enabled = false, on = true;
+        std::int64_t clocks = 0;  // the sweep clocks counted
+
+        [[nodiscard]] int Next() const noexcept {
+            const int change = x >> (reg & 7);
+            return (reg & 8) ? x - change : x + change;
+        }
+        void Trigger(int period) noexcept {
+            x = period;
+            pace = (reg >> 4) & 7;
+            timer = pace ? pace : 8;
+            enabled = (reg & 0x77) != 0;
+            on = !((reg & 7) && Next() > 0x7FF);
+            steps = 0;
+        }
+        void Iterate() noexcept {
+            const int next = Next();
+            if (next > 0x7FF) {
+                on = false;
+            } else if (reg & 7) {
+                x = next;
+                ++steps;
+                if (Next() > 0x7FF)
+                    on = false;
+            }
+        }
+        void Clock() noexcept {
+            if (--timer > 0)
+                return;
+            if (enabled && pace != 0 && on)
+                Iterate();
+            pace = (reg >> 4) & 7;
+            timer = pace ? pace : 8;
+        }
+        // Every sweep clock before `cycle`: they fall every 32768 cycles
+        // from `origin`.
+        void RunTo(std::int64_t cycle, std::int64_t origin) noexcept {
+            for (const std::int64_t due = ClocksBefore(cycle, origin); clocks < due; ++clocks)
+                Clock();
+        }
+    };
+    static constexpr std::int64_t kSweepClock = 4 * gb::kDivApuPeriod;   // 128 Hz
+
+    static std::int64_t ClocksBefore(std::int64_t cycle, std::int64_t origin) noexcept {
+        return cycle <= origin ? 0 : (cycle - origin + kSweepClock - 1) / kSweepClock;
+    }
+
+    struct SweepWatch {
+        bool on = false;
+        SweepCount count;
+        int start = 0;     // the trigger's count
+        int target = 0;    // the iteration to stop after
+    };
+
+    // How far `count` is from an octave off `start`, as a ratio: 1 is an
+    // octave up or down exactly.
+    static double OctaveMiss(int start, int count) noexcept {
+        const double c = static_cast<double>(count), s = static_cast<double>(start);
+        const double r = count <= start ? 2.0 * c / s : c / (2.0 * s);
+        return r >= 1.0 ? r : 1.0 / r;
+    }
+
+    // Of this frame and the next, either side of the stop: whether to stop
+    // now.
+    bool Sooner(const SweepCount& now, const SweepCount& later) const noexcept {
+        const int t = watch_.target;
+        const bool nowNear = t - now.steps <= 1, laterNear = later.steps - t <= 1;
+        if (nowNear != laterNear)
+            return nowNear;
+        return OctaveMiss(watch_.start, 2048 - now.x) <= OctaveMiss(watch_.start, 2048 - later.x);
+    }
+
+    // CH1 triggered at `cycle` with period register `x`: the sweep's stop,
+    // the iteration whose count is nearest an octave off the trigger's
+    // among those after which CH1 still plays.
+    void Watch(std::int64_t cycle, int x) noexcept {
+        SweepWatch& w = watch_;
+        w = SweepWatch {};
+        w.count.reg = nr10_;
+        w.count.Trigger(x);
+        w.count.clocks = ClocksBefore(cycle, sweepOrigin_);
+        if (!w.count.on || ((nr10_ >> 4) & 7) == 0 || (nr10_ & 7) == 0)
+            return;
+        w.start = 2048 - x;
+        SweepCount c = w.count;
+        double best = OctaveMiss(w.start, w.start);
+        for (int k = 1; k <= 1024; ++k) {
+            const int before = c.x;
+            c.Iterate();
+            if (!c.on || c.x == before)
+                break;
+            const double miss = OctaveMiss(w.start, 2048 - c.x);
+            if (miss < best)
+                best = miss, w.target = k;
+            else if (k > w.target)
+                break;   // past the octave, and farther from here on
+        }
+        w.on = true;
+    }
 
     struct Shadow {
         bool active = false;
@@ -481,6 +644,8 @@ private:
     std::int64_t isrStepPeriod_ = 0;
     std::uint8_t nr51_ = 0xFF;   // as Boot leaves it
     std::uint8_t nr10_ = 0x00;
+    SweepWatch watch_;
+    std::int64_t sweepOrigin_ = 3 * gb::kDivApuPeriod;   // the first sweep clock, as Boot finds it
 };
 
 } // namespace protocodus::reboot

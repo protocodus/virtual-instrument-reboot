@@ -23,6 +23,8 @@ constexpr double kArpBeats[8] = { 1.0 / 16.0, 1.0 / 12.0, 1.0 / 8.0, 1.0 / 6.0, 
 constexpr double kVibratoBeats[8] = { 4.0, 2.0, 1.0, 2.0 / 3.0, 1.0 / 2.0, 1.0 / 3.0, 1.0 / 4.0, 1.0 / 6.0 };
 constexpr double kGlideBeats[8] = { 0.0, 1.0 / 16.0, 1.0 / 8.0, 1.0 / 4.0, 1.0 / 2.0, 1.0, 2.0, 4.0 };
 constexpr double kVibratoDelayBeats[8] = { 0.0, 1.0 / 16.0, 1.0 / 8.0, 1.0 / 4.0, 1.0 / 2.0, 1.0, 2.0, 4.0 };
+// Attack, Decay and Release with Sync (1.1.0), in beats: Glide's times.
+constexpr double kEnvelopeBeats[8] = { 0.0, 1.0 / 16.0, 1.0 / 8.0, 1.0 / 4.0, 1.0 / 2.0, 1.0, 2.0, 4.0 };
 
 // The pace code whose step is nearest `cycles`, within the unit's.
 int PaceFor(double cycles, const EnvelopeUnit& unit) noexcept {
@@ -102,6 +104,9 @@ void Engine::Apply(bool forceReset) {
     vibratoSync_ = dsp::math::Clamp(Round(c[kVibratoSync]), 0, 7);
     glideSync_ = dsp::math::Clamp(Round(c[kGlideSync]), 0, 7);
     vibratoDelaySync_ = dsp::math::Clamp(Round(c[kVibratoDelaySync]), 0, 7);
+    attackSync_ = dsp::math::Clamp(Round(c[kAttackSync]), 0, 7);
+    decaySync_ = dsp::math::Clamp(Round(c[kDecaySync]), 0, 7);
+    releaseSync_ = dsp::math::Clamp(Round(c[kReleaseSync]), 0, 7);
     for (Machine& m : machines_)
         m.SetHeadphones(c[kLoad] >= 0.5);
     if (arpOrder_ != oldOrder)
@@ -176,16 +181,21 @@ void Engine::Apply(bool forceReset) {
 }
 
 // The driver holds its times in ticks. With Sync, Arp rate, Vibrato rate,
-// Vibrato delay and Glide are note values at the song's tempo: the
-// arpeggio's steps are due on the song's time (ArpDue), the vibrato moves
-// as far a tick as its cycle at that tempo asks, and the delay and the
-// glide take the ticks nearest their note values.
+// Vibrato delay, Glide and (1.1.0) Attack, Decay and Release are note
+// values at the song's tempo: the arpeggio's steps are due on the song's
+// time (ArpDue), the vibrato moves as far a tick as its cycle at that tempo
+// asks, and the delay and the glide take the ticks nearest their note
+// values. The envelope's times stay fractional ticks, as its ms do: the
+// Driver steps by them, and Chip takes the envelope unit's pace nearest
+// them (PaceFor), so a synced envelope lands where an ms one of that
+// length would. SetTempo calls this, so a new tempo reaches held notes.
 void Engine::Times() {
     const Controls& c = controls_;
     const double tickHz = frameHz_;
-    attack_ = c[kAttack] / 1000.0 * tickHz;
-    decay_ = c[kDecay] / 1000.0 * tickHz;
-    release_ = c[kRelease] / 1000.0 * tickHz;
+    const double beat = 60.0 / tempo_;
+    attack_ = (sync_ ? kEnvelopeBeats[attackSync_] * beat : c[kAttack] / 1000.0) * tickHz;
+    decay_ = (sync_ ? kEnvelopeBeats[decaySync_] * beat : c[kDecay] / 1000.0) * tickHz;
+    release_ = (sync_ ? kEnvelopeBeats[releaseSync_] * beat : c[kRelease] / 1000.0) * tickHz;
     vibratoStep_ = (sync_ ? tempo_ / 60.0 / kVibratoBeats[vibratoSync_] : c[kVibratoRate]) / tickHz;
     vibratoDelay_ = Round((sync_ ? kVibratoDelayBeats[vibratoDelaySync_] * 60.0 / tempo_ : c[kVibratoDelay] / 1000.0) * tickHz);
     glideFrames_ = Round((sync_ ? kGlideBeats[glideSync_] * 60.0 / tempo_ : c[kGlide] / 1000.0) * tickHz);
@@ -246,6 +256,8 @@ void Engine::Revoice(bool reset) {
             End(s);
     }
     mono_ = -1;
+    // The voices start again: no pitch for the next Mono note to glide from.
+    ForgetMono();
     if (heldCount_ == 0)
         return;
     switch (mode_) {
@@ -434,6 +446,7 @@ void Engine::Panic() {
     heldCount_ = 0;
     for (int s = 0; s < kSlots; ++s)
         End(s);
+    ForgetMono();
 }
 
 void Engine::Reset() {
@@ -443,6 +456,7 @@ void Engine::Reset() {
     stage_.Reset();
     // The machines reset, and the slots cleared with them.
     Apply(true);
+    ForgetMono();
     trimRamp_.Snap(trimRamp_.target);
     gainRamp_.Snap(gainRamp_.target);
 }
@@ -467,7 +481,7 @@ void Engine::Strike(Key& note) {
         } else {
             if (mono_ >= 0)
                 End(mono_);
-            mono_ = StartNote(key, velocity);
+            mono_ = StartMono(key, velocity);
         }
         break;
     default:
@@ -499,7 +513,8 @@ void Engine::RetryHeldPitches() {
     } else if (mono_ < 0 && heldCount_ > 0) {
         const int index = mode_ == 1 ? heldCount_ - 1 : HeldIndex(arpKey_);
         if (index >= 0)
-            mono_ = StartNote(held_[index].key, held_[index].velocity);
+            mono_ = mode_ == 1 ? StartMono(held_[index].key, held_[index].velocity)
+                               : StartNote(held_[index].key, held_[index].velocity);
     }
 }
 
@@ -532,7 +547,7 @@ void Engine::FollowHeld() {
     } else if (mode_ == 1) {
         const Key& top = held_[heldCount_ - 1];
         if (mono_ < 0)
-            mono_ = StartNote(top.key, top.velocity);
+            mono_ = StartMono(top.key, top.velocity);
         else if (slots_[mono_].key != top.key)
             Retarget(top.key, top.velocity, true);
     }
@@ -614,6 +629,13 @@ int Engine::StartNote(int key, int velocity, bool maySteal) {
     // so that raising the sustain brings it back.
     for (int set = 0; set < Sets(); ++set) {
         Settle(n.set[set]);
+        if (glideIn_ && glideFrames_ > 0) {
+            // A Mono note glides from the last Mono note's pitch, held or
+            // not (StartMono).
+            Program& p = n.set[set];
+            p.glide = monoKey_ + monoGlide_[set] - key;
+            p.glideLeft = p.glide != 0.0 ? glideFrames_ : 0;
+        }
         BeginChip(best, set);
         ChannelSettings s;
         Compose(best, set, s);
@@ -621,6 +643,39 @@ int Engine::StartNote(int key, int velocity, bool maySteal) {
     }
     n.started = true;
     return best;
+}
+
+// A Mono note that is not a legato move: in 1.1.0 it glides too, from the
+// pitch the last Mono note's glide has reached on each set's driver, whether
+// that note is held, releasing or silent (owner, 2026-12-10: "glide should
+// not work on overlapping notes only - generally, in synths, it acts no
+// matter what distance there is between the notes"). As a mono synth's
+// portamento holds the last key's pitch and keeps sliding to it after the
+// gate closes, a glide the last note had not finished goes on in the
+// silence (Tick), so the next note starts from where it has got to. The
+// first Mono note after a load, Reset, Panic or a revoicing has no pitch to
+// come from and starts on its own. **ours**
+int Engine::StartMono(int key, int velocity) {
+    glideIn_ = monoKept_;
+    const int slot = StartNote(key, velocity);
+    glideIn_ = false;
+    if (slot >= 0)
+        sliding_[0] = sliding_[1] = false;
+    return slot;
+}
+
+// One set of the Mono note stops sounding: its glide goes on without it.
+void Engine::KeepMonoSet(int slot, int set) noexcept {
+    const Slot& n = slots_[slot];
+    monoKey_ = n.key;
+    monoGlide_[set] = n.set[set].glide;
+    monoLeft_[set] = n.set[set].glideLeft;
+    sliding_[set] = true;
+}
+
+void Engine::ForgetMono() noexcept {
+    monoKept_ = false;
+    sliding_[0] = sliding_[1] = false;
 }
 
 // A legato move of a Mono or Arp note to `key`, gliding from its current pitch.
@@ -697,6 +752,8 @@ void Engine::EndSet(int slot, int set) {
         return;
     if (n.started)
         machines_[UnitOf(slot, set)].Stop(Channel(slot));
+    if (slot == mono_ && mode_ == 1)
+        KeepMonoSet(slot, set);
     n.set[set].ended = true;
     for (int k = 0; k < Sets(); ++k)
         if (!n.set[k].ended)
@@ -712,8 +769,15 @@ void Engine::End(int slot) {
         for (int set = 0; set < Sets(); ++set)
             if (!n.set[set].ended)
                 machines_[UnitOf(slot, set)].Stop(Channel(slot));
-    if (mono_ == slot)
+    if (mono_ == slot) {
+        if (mode_ == 1) {
+            for (int set = 0; set < Sets(); ++set)
+                if (!n.set[set].ended)
+                    KeepMonoSet(slot, set);
+            monoKept_ = true;
+        }
         mono_ = -1;
+    }
     n.busy = false, n.gate = false, n.started = false;
     n.age = ++age_;
     if (mode_ == 0)
@@ -1020,6 +1084,12 @@ void Engine::Pace(int unit) noexcept {
 void Engine::Tick(int unit, std::int64_t at) {
     tickNum_[unit] += periodNum_;
     const int set = unit / kMaxBoards, board = unit % kMaxBoards;
+    // The last Mono note's glide, going on in the silence after it, on its
+    // set's first unit's frames (StartMono).
+    if (board == 0 && sliding_[set] && monoLeft_[set] > 0) {
+        monoGlide_[set] -= monoGlide_[set] / monoLeft_[set];
+        --monoLeft_[set];
+    }
     int restarted = -1;
     if (unit == 0 && mode_ == 2 && heldCount_ > 0 && (sync_ ? ArpDue(at) : ++arpCount_ >= arpRate_)) {
         arpCount_ = 0;

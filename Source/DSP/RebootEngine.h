@@ -197,6 +197,9 @@ private:
     void ReleaseKey(int key);
     void FollowHeld();
     int StartNote(int key, int velocity, bool maySteal = true);
+    int StartMono(int key, int velocity);
+    void KeepMonoSet(int slot, int set) noexcept;
+    void ForgetMono() noexcept;
     void Retarget(int key, int velocity, bool glide);
     void Restart(Slot& n) const noexcept;
     void ReleaseSlot(int slot);
@@ -237,6 +240,16 @@ private:
     Key held_[128];
     int heldCount_ = 0;
     int mono_ = -1;                     // Mono and Arp: the note
+    // Mono: the last Mono note's key and, on each set, its glide and the
+    // frames the glide has left, going on after the note while sliding_
+    // (StartMono); whether there is a last note, and whether StartNote is
+    // starting a Mono note that glides from it.
+    int monoKey_ = 0;
+    double monoGlide_[2] = { 0.0, 0.0 };
+    int monoLeft_[2] = { 0, 0 };
+    bool sliding_[2] = { false, false };
+    bool monoKept_ = false;
+    bool glideIn_ = false;
 
     Controls controls_;
     int boards_ = 6;
@@ -264,6 +277,7 @@ private:
     static constexpr int kSongBits = 32;
     bool sync_ = false;
     int arpSync_ = 4, vibratoSync_ = 5, glideSync_ = 2, vibratoDelaySync_ = 0;
+    int attackSync_ = 0, decaySync_ = 5, releaseSync_ = 4;
     double tempo_ = 120.0;
     double song_ = -1.0;                // the song's position in beats, negative while it is stopped
     std::int64_t arpDue_ = 0, arpStep_ = 0, halfTick_ = 0;

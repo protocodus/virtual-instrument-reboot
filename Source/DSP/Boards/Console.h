@@ -205,6 +205,10 @@ public:
         }
     }
 
+    // The cycle the next Write lands on, as the CPU's timing puts it: a
+    // driver knows when its own writes happen.
+    [[nodiscard]] std::int64_t NextWriteCycle() const noexcept { return bus_.NextFree(apu_.Now()); }
+
     [[nodiscard]] std::uint8_t Read(std::uint16_t address) noexcept {
         if (address == 0x4015)
             return apu_.ReadStatus();

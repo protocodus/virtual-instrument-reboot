@@ -19,7 +19,8 @@
 //   the disk unit's volume envelope ($4080 bit 7 clear), from the gain a
 //   direct write leaves; the 5B's one envelope (R11-R13), restarted by its
 //   shape; and the APU pulses' sweeps ($4001), written before a trigger,
-//   after which the driver leaves the pulse's period to its sweep.
+//   after which the driver leaves the pulse's period to its sweep, which
+//   stops at about an octave (from 1.1.0, Frame).
 
 #include "../Boards/Console.h"
 #include "DriverTypes.h"
@@ -43,14 +44,27 @@ public:
 
         // A sound driver's start: frame IRQs off, the four channels on, the
         // pulses' sweeps negating (so the sweep cannot mute a low note:
-        // NESdev, "APU Sweep"), everything silent at constant volume.
+        // NESdev, "APU Sweep"), everything silent at constant volume. The
+        // $4017 write restarts the frame counter's 4-step sequence 3 CPU
+        // cycles after it on an even cycle, 4 on an odd one (NESdev, APU
+        // Frame Counter): the half frames that clock the sweeps fall from
+        // there.
+        region_ = c.Apu().RegionIndex();
+        frameCycles_ = region_ == 1 ? 33248 : 29781;   // a frame, rounded up (Machine::FramePeriod)
+        const std::int64_t reset = c.NextWriteCycle();
+        sequenceStart_ = reset + ((reset & 1) == 0 ? 3 : 4);
+        for (int i = 0; i < 2; ++i) {
+            sweeps_[i] = SweepCount {};
+            sweeps_[i].ones = i == 0;
+            watches_[i] = SweepWatch {};
+        }
         c.Write(0x4017, 0x40);
         c.Write(0x4015, 0x0F);
         c.Write(0x4000, 0x30);
         c.Write(0x4004, 0x30);
         c.Write(0x400C, 0x30);
-        c.Write(0x4001, 0x08);
-        c.Write(0x4005, 0x08);
+        WriteSweep(c, 0, 0x08);
+        WriteSweep(c, 1, 0x08);
         c.Write(0x4008, 0x00);
         c.Write(0x4011, static_cast<std::uint8_t>(bias & 0x7F));
 
@@ -226,6 +240,26 @@ public:
         Write(c, channel, s, false);
     }
 
+    // A frame of the player's, the next at about `next`: the APU pulses'
+    // sweeps stopped at about an octave.
+    //
+    // Ours (1.1.0; owner, 2026-12-10), a player routine's technique: the
+    // chip's sweep units run as they do, and the driver counts their steps
+    // from the rules and clocks the documents give (NESdev, APU Sweep and
+    // APU Frame Counter): each divider runs on every half frame from the
+    // driver's start, as the driver's own $4001 writes reload it. Of the
+    // periods a sweep reaches while it does not mute its pulse, the one
+    // nearest half or twice the trigger's count (an octave up or down) is
+    // its stop; at the frame nearest it the driver writes $08, disabled
+    // and negating with shift 0, which never mutes a note (Boot). The
+    // pulse's period stays where the sweep left it until the next trigger.
+    // At the sweep's pace 1 it steps on both half frames, twice a frame, so
+    // the stop can land a step either side.
+    void Frame(Console& c, std::int64_t next) noexcept {
+        for (int channel = 0; channel < 2; ++channel)
+            StopSweep(c, channel, next);
+    }
+
     void SetBias(Console& c, int level) noexcept {
         c.Write(0x4011, static_cast<std::uint8_t>(level & 0x7F));
     }
@@ -263,6 +297,161 @@ private:
 
     static bool NewEnvelope(const Shadow& sh, const ChannelSettings& s) noexcept {
         return s.pace > 0 && (s.pace != sh.pace || s.up != sh.up);
+    }
+
+    // An APU pulse's sweep unit as the driver counts it (NESdev, APU Sweep;
+    // spec): its divider, clocked on every half frame, steps the period to
+    // the target whenever it is at 0 with the unit enabled, a shift and the
+    // pulse not muted, then reloads with P (or counts down); a $4001 write
+    // reloads it at the next half frame. The target is the period plus or
+    // minus period >> shift (pulse 1 negates in ones' complement), and the
+    // pulse is muted under period 8 or with a target past $7FF.
+    struct SweepCount {
+        int reg = 0x08;          // what $4001 holds
+        int period = 0;          // the pulse's period register t
+        int divider = 0, steps = 0;
+        bool reload = false, ones = false;
+        std::int64_t half = 0;   // the half frames counted
+
+        [[nodiscard]] int Target() const noexcept {
+            const int change = period >> (reg & 7);
+            return (reg & 8) ? period - change - (ones ? 1 : 0) : period + change;
+        }
+        [[nodiscard]] bool Muted() const noexcept { return period < 8 || Target() > 0x7FF; }
+        [[nodiscard]] bool Sweeps() const noexcept { return (reg & 0x80) && (reg & 7); }
+        void Step() noexcept {
+            const int target = Target();
+            period = target < 0 ? 0 : target;
+            ++steps;
+        }
+        void Clock() noexcept {
+            if (divider == 0 && Sweeps() && !Muted())
+                Step();
+            if (divider == 0 || reload) {
+                divider = (reg >> 4) & 7;
+                reload = false;
+            } else {
+                --divider;
+            }
+        }
+        // Every half frame before `cycle`; while the unit cannot step, the
+        // divider's count at once.
+        void RunTo(std::int64_t cycle, const ConsoleDriver& d) noexcept {
+            const std::int64_t due = d.HalvesBefore(cycle);
+            if (due <= half)
+                return;
+            if (!Sweeps()) {
+                std::int64_t n = due - half;
+                if (reload) {
+                    divider = (reg >> 4) & 7;
+                    reload = false;
+                    --n;
+                }
+                const std::int64_t length = ((reg >> 4) & 7) + 1;
+                divider = static_cast<int>(((divider - n) % length + length) % length);
+                half = due;
+                return;
+            }
+            for (; half < due; ++half)
+                Clock();
+        }
+    };
+
+    struct SweepWatch {
+        bool on = false;
+        int start = 0;     // the trigger's count, t + 1
+        int target = 0;    // the step to stop after
+        int from = 0;      // the steps counted at the trigger
+    };
+
+    // The half frames before `cycle`: the 4-step sequence's second and
+    // fourth steps (NESdev, APU Frame Counter), from its restart at Boot.
+    [[nodiscard]] std::int64_t HalvesBefore(std::int64_t cycle) const noexcept {
+        if (cycle <= sequenceStart_)
+            return 0;
+        const nes::FrameSequence& f = nes::kFrame[region_][0];
+        const std::int64_t into = cycle - sequenceStart_;
+        const std::int64_t whole = into / f.length, rest = into % f.length;
+        return 2 * whole + (rest > f.at[1] ? 1 : 0) + (rest > f.at[3] ? 1 : 0);
+    }
+
+    // A $4001 write: the unit counted to the cycle it lands on, then
+    // reloaded.
+    void WriteSweep(Console& c, int channel, int value) noexcept {
+        SweepCount& count = sweeps_[channel];
+        count.RunTo(c.NextWriteCycle(), *this);
+        count.reg = value;
+        count.reload = true;
+        c.Write(static_cast<std::uint16_t>(0x4001 + 4 * channel), static_cast<std::uint8_t>(value));
+    }
+
+    // How far `count` is from an octave off `start`, as a ratio: 1 is an
+    // octave up or down exactly.
+    static double OctaveMiss(int start, int count) noexcept {
+        const double c = static_cast<double>(count), s = static_cast<double>(start);
+        const double r = count <= start ? 2.0 * c / s : c / (2.0 * s);
+        return r >= 1.0 ? r : 1.0 / r;
+    }
+
+    // A pulse triggered: the sweep's stop, the step whose count is nearest
+    // an octave off the trigger's among those that leave the pulse
+    // unmuted.
+    void Watch(int channel, bool sweeps) noexcept {
+        SweepWatch& w = watches_[channel];
+        w = SweepWatch {};
+        SweepCount c = sweeps_[channel];
+        if (!sweeps || !c.Sweeps() || c.Muted())
+            return;
+        w.start = c.period + 1;
+        w.from = c.steps;
+        double best = OctaveMiss(w.start, w.start);
+        for (int k = 1; k <= 2048; ++k) {
+            const int before = c.period;
+            c.Step();
+            if (c.Muted() || c.period == before)
+                break;
+            const double miss = OctaveMiss(w.start, c.period + 1);
+            if (miss < best)
+                best = miss, w.target = k;
+            else if (k > w.target)
+                break;   // past the octave, and farther from here on
+        }
+        w.on = true;
+    }
+
+    // The stop's frame (Frame): now, or at about `next`.
+    void StopSweep(Console& c, int channel, std::int64_t next) noexcept {
+        SweepWatch& w = watches_[channel];
+        if (!w.on)
+            return;
+        SweepCount& now = sweeps_[channel];
+        now.RunTo(c.NextWriteCycle(), *this);
+        const int done = now.steps - w.from;
+        if (now.Muted()) {
+            w.on = false;
+            return;
+        }
+        bool stop = done >= w.target;
+        if (!stop) {
+            SweepCount later = now;
+            later.RunTo(next, *this);
+            const int ahead = later.steps - w.from;
+            // Muted before the next frame, or past the stop by then: of this
+            // frame and the next, the one within a step of the stop, and of
+            // two such the nearer an octave.
+            if (later.Muted()) {
+                stop = true;
+            } else if (ahead > w.target) {
+                const bool nowNear = w.target - done <= 1, laterNear = ahead - w.target <= 1;
+                stop = nowNear != laterNear ? nowNear
+                                            : OctaveMiss(w.start, now.period + 1) <= OctaveMiss(w.start, later.period + 1);
+            }
+        }
+        if (stop) {
+            WriteSweep(c, channel, 0x08);
+            shadow_[channel].sweepRegister = 0x08;
+            w.on = false;
+        }
     }
 
     // $4001 (NESdev, APU Sweep; spec): enabled, the divider's period P (P + 1
@@ -347,20 +536,31 @@ private:
             if (restart) {
                 const int sweep = SweepRegister(s);
                 if (sweep != sh.sweepRegister)
-                    c.Write(base + 1, static_cast<std::uint8_t>(sweep));
+                    WriteSweep(c, channel, sweep);
                 sh.sweepRegister = sweep;
                 sh.sweep = s.sweep != 0;
             }
             if (restart || (s.period != sh.period && !sh.sweep)) {
+                SweepCount& count = sweeps_[channel];
+                count.RunTo(c.NextWriteCycle(), *this);
+                count.period = (count.period & 0x700) | static_cast<int>(s.period & 0xFF);
                 c.Write(base + 2, static_cast<std::uint8_t>(s.period & 0xFF));
                 // $4003 restarts the sequencer and the envelope: a driver
                 // writes it only on a trigger or when the high bits change
                 // (the click of a vibrato across them, and an envelope
                 // starting again there, are the chip's).
-                if (restart || (s.period >> 8) != (sh.period >> 8))
+                if (restart || (s.period >> 8) != (sh.period >> 8)) {
+                    count.RunTo(c.NextWriteCycle(), *this);
+                    count.period = static_cast<int>(s.period & 0x7FF);
                     c.Write(base + 3, static_cast<std::uint8_t>(LengthBits(s) | ((s.period >> 8) & 7)));
+                }
             }
             Took(sh, s, control);
+            if (restart) {
+                Watch(channel, sh.sweep);
+                // A stop before the first frame is written at once.
+                StopSweep(c, channel, c.Now() + frameCycles_);
+            }
             break;
         }
         case 2: {
@@ -575,6 +775,12 @@ private:
     int lastS5bAddr_ = -1;
     std::uint8_t s5bMixer_ = 0x3F;
     Shadow shadow_[kMaxChannels];
+    // The APU pulses' sweeps as the driver counts them, and their stops.
+    SweepCount sweeps_[2];
+    SweepWatch watches_[2];
+    int region_ = 0;
+    std::int64_t frameCycles_ = 29781;
+    std::int64_t sequenceStart_ = 0;   // the frame counter's restart at Boot
 };
 
 } // namespace protocodus::reboot

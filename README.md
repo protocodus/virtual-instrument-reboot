@@ -36,7 +36,7 @@ struck as a kit.
 | 5 | Triangle Bass | [05-triangle-bass.wav](Docs/audio/05-triangle-bass.wav) | 8.3 s | -17.5 dBFS |
 | 7 | Saw Lead | [07-saw-lead.wav](Docs/audio/07-saw-lead.wav) | 8.4 s | -18.8 dBFS |
 | 8 | Disk Organ | [08-disk-organ.wav](Docs/audio/08-disk-organ.wav) | 10.2 s | -7.9 dBFS |
-| 9 | Filter Bass | [09-filter-bass.wav](Docs/audio/09-filter-bass.wav) | 10.2 s | -19.3 dBFS |
+| 9 | Filter Bass | [09-filter-bass.wav](Docs/audio/09-filter-bass.wav) | 10.2 s | -19.4 dBFS |
 | 10 | Buzz Lead | [10-buzz-lead.wav](Docs/audio/10-buzz-lead.wav) | 9.9 s | -21.0 dBFS |
 | 12 | Metal Hits | [12-metal-hits.wav](Docs/audio/12-metal-hits.wav) | 10.5 s | -16.4 dBFS |
 
@@ -49,6 +49,32 @@ Tools/update_readme_blocks.py demos --readme README.md --manifest
 WAVs are rendered and committed by hand after a change that alters them.
 
 ## Version history
+
+### 1.1.0 — 2026-12-10 — a synced envelope, an octave's sweep, and glide on every Mono note
+
+- **With Sync, the envelope keeps time too.** Three controls join at the
+  end, each changing nothing without Sync: Attack, Decay and Release sync
+  time, Off or 1/64 to 1/1 at the song's tempo, the times Glide sync time
+  offers. Off, 1/4 and 1/8 by default, near the ms defaults at 120 BPM. In
+  Driver the driver steps the envelope over that many ticks; in Chip the
+  envelope unit takes the pace nearest it, as it does for a time in ms. A
+  new tempo reaches held notes. Without Sync, and in every factory preset,
+  the sound is unchanged.
+- **A sweep stops at about an octave.** The driver switches a pulse's pitch
+  sweep off at the step nearest an octave up or down from the note's
+  trigger, as a player routine could, and the note holds that pitch until
+  its next trigger. An upward sweep that would have run out of range before
+  an octave stops at its last step that still plays. A note the sweep
+  silences at its trigger stays silent, as the chip leaves it. No factory
+  preset uses Sweep.
+- **Glide acts on every Mono note.** A Mono note glides from the last Mono
+  note's pitch whether that note is held, releasing or long silent, not
+  only on a legato move; a glide the last note had not finished goes on in
+  the silence, as a mono synth's portamento does. The first Mono note after
+  a load, Reset or Panic starts on its own pitch, and Poly and Arp never
+  glide. Wave Bass, Pulse Glide, Saw Lead, Filter Bass and Buzz Lead, the
+  factory presets in Mono with a Glide time, now glide into detached notes
+  too; of the demos, Saw Lead's and Filter Bass's change.
 
 ### 1.0.2 — 2026-12-10 — a lighter Filter note-on
 
@@ -569,8 +595,9 @@ machine blackbox.
   to 8 times, was retired in 0.11.0). A note's own start and end land
   on its sample, and CH3's `NR32` timer ISR fires at its exact master
   cycle between ticks.
-- **Sync.** With Sync the arpeggio's step, the vibrato's cycle and delay
-  and a glide's time are note values at the song's tempo, which the host passes in (`Engine::SetTempo`,
+- **Sync.** With Sync the arpeggio's step, the vibrato's cycle and delay,
+  a glide's time and (1.1.0) the envelope's Attack, Decay and Release are
+  note values at the song's tempo, which the host passes in (`Engine::SetTempo`,
   120 BPM until it does). The driver still ticks on its frames. A step is
   due a note value after the last, counted in time from the arpeggio's first
   key; while the song plays (`Engine::SetSongPosition`), that key's step
@@ -584,7 +611,9 @@ machine blackbox.
   59.7 at 15). The vibrato moves each tick by the share of its cycle that a
   tick is at the tempo, and a vibrato delay or a glide takes the whole
   number of ticks nearest its note value (Off: the vibrato starts, or the
-  note slides, at once). A new tempo or note value keeps the
+  note slides, at once). The envelope's synced times are fractional ticks,
+  as its ms are: the Driver steps by them and Chip takes its unit's pace
+  nearest them (Off: no time). A new tempo or note value keeps the
   next step's place in its step. Ours.
 - **Envelopes** are times: Attack from silence to full, Decay from full
   down to Sustain, Release from where the key leaves the note down to
@@ -627,8 +656,20 @@ machine blackbox.
   each note's trigger: + raises the pitch and − lowers it, a step's size 8
   minus the shift. The driver then leaves the swept pulse's period to the
   sweep, so vibrato, glide and the wheel do not reach it, and a sweep that
-  runs out of range turns the handheld's channel off or mutes the console's,
-  as the chips do. **Sides** Spread writes `NR51` so the handheld's first
+  runs out of range at its trigger turns the handheld's channel off or
+  mutes the console's, as the chips do. From 1.1.0 the driver stops the
+  sweep at about an octave (ours, a player routine's technique): it counts
+  the sweep's steps from the trigger by the rules and clocks the documents
+  give (the handheld's DIV-APU steps 2 and 6 from power-on, Pan Docs NR10;
+  the console's half frames from its `$4017` write, NESdev APU Frame
+  Counter and APU Sweep), takes as the stop the period nearest half or
+  twice the trigger's among those the sweep reaches while the note still
+  plays, and on the frame nearest it writes the sweep off: pace 0 on the
+  handheld, which stops it at once and keeps the subtract bit of a falling
+  sweep (clearing it after a subtraction turns the channel off, Pan Docs,
+  Obscure Behavior), and `$08` on the console (enable clear, negate set,
+  shift 0, which never mutes the channel and leaves its period where the
+  sweep put it). **Sides** Spread writes `NR51` so the handheld's first
   pulse plays on the left only and its second on the right only, the wave
   and noise on both.
 - **Voices.** One voice plays up to eight machines of one board
@@ -642,7 +683,11 @@ machine blackbox.
   pitched parts once every channel of the part is held, as one machine
   plays a chord on its unlike voices (mGB's POLY channel plays the
   handheld's two pulses and wave so); the noise takes no part.
-  **Mode** is Poly, Mono (legato, with glide) or Arp (one voice stepping
+  **Mode** is Poly, Mono (one voice, legato, every note gliding from the
+  last Mono note's pitch, held or not, by Glide; ours, from 1.1.0, as a
+  mono synth's portamento does, and an unfinished glide goes on in the
+  silence; the first note after a load, Reset or Panic starts on its own
+  pitch) or Arp (one voice stepping
   through the held keys every Arp rate ticks, in **Arp order**: up, down,
   up and down without repeating the ends, or as played). The arpeggio is
   the player's: it steps on the first unit's tick, and each step reaches
@@ -675,12 +720,12 @@ machine blackbox.
 | Boards | 1 to 8 | the machines played at once |
 | Part, Shape | per board | the channels the voice plays, and their duty, wave or noise mode |
 | Level, Sustain | 0 to 15 | the chip's volume steps, and the held share of them |
-| Attack, Decay, Release | 0 to 5000 ms | the envelope's times |
+| Attack, Decay, Release | 0 to 5000 ms | the envelope's times, without Sync |
 | Transpose, Fine, Mod | ±24 semitones, ±50 cents, 0 to 63 | pitch, and the disk unit's modulation depth |
 | Mode | Poly, Mono, Arp | how keys take voices |
 | Arp rate | 1 to 8 frames | frames an arpeggio step holds, without Sync |
 | Vibrato, rate, delay | 0 to 100 cents, 0.5 to 12 Hz, 0 to 1000 ms | written at the frame; the mod wheel adds up to 50 cents; the rate and delay without Sync |
-| Glide | 0 to 1000 ms | a Mono legato note's slide, without Sync |
+| Glide | 0 to 1000 ms | a Mono note's slide from the last Mono note's pitch, held or not, without Sync |
 | Bend range | 0 to 12 semitones | the pitch wheel |
 | Velocity | 0 to 1 | how far a key's velocity scales the level |
 | Double, Detune | Off, On; 0 to 50 cents | a second set of units on the right; Detune pulls the two sets' crystals apart |
@@ -689,14 +734,15 @@ machine blackbox.
 | Arp order | Up, Down, Up and down, As played | the arpeggio's order |
 | Arp retrigger | Off, On | whether each arpeggio step starts the envelope again |
 | Envelope | Driver, Chip | who steps the volume: the driver each frame, or the channel's own envelope unit from its trigger |
-| Sweep, Sweep pace | -7 to 7; 1 to 8 | the pulses' pitch sweep from each note's start (+ up, − down, a step's size 8 minus the shift), and its steps apart |
+| Sweep, Sweep pace | -7 to 7; 1 to 8 | the pulses' pitch sweep from each note's start, up to about an octave (+ up, − down, a step's size 8 minus the shift), and its steps apart |
 | Sides | Both, Spread | the handheld's channels on both sides, or its first pulse left and its second right |
 | Load | Line input, Headphones | what the handheld's socket drives on Line |
-| Sync | Off, On | Arp rate, Vibrato rate, Vibrato delay and Glide as note values at the song's tempo, on the driver's nearest ticks |
+| Sync | Off, On | Arp rate, Vibrato rate, Vibrato delay, Glide, Attack, Decay and Release as note values at the song's tempo, on the driver's ticks |
 | Arp sync rate | 1/64, 1/32T, 1/32, 1/16T, 1/16, 1/8T, 1/8, 1/4 | an arpeggio step, with Sync |
 | Vibrato sync rate | 1/1, 1/2, 1/4, 1/4T, 1/8, 1/8T, 1/16, 1/16T | a vibrato cycle, with Sync |
 | Glide sync time | Off, 1/64, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1 | a glide, with Sync |
 | Vibrato delay sync time | Off, 1/64, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1 | the vibrato's delay, with Sync |
+| Attack, Decay, Release sync time | Off, 1/64, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1 | the envelope's times, with Sync (Off, 1/4 and 1/8 by default) |
 | Oversampling | 1x, 2x, 4x, 8x | setup, not a control: the machines' rate over the host's (`Engine::Prepare`) |
 
 The control ids, ranges and defaults are `Source/DSP/RebootControls.h`, which
@@ -761,7 +807,8 @@ A cartridge's sound picks the Console revision whose slot carries it.
 - **Ours, by design.** The sound drivers, the handheld's `NR32` timer ISR
   below 32 Hz and FDS/N163 multi-cycle high-octave wavetable folding, the noise
   pitch rule (a key picks the noise's colour), the period nearest in pitch, the
-  envelope's times and the Arp's restart of it, the output stages settled at
+  envelope's times and the Arp's restart of it, the sweep's octave stop,
+  Mono's glide from the last note, the output stages settled at
   reset, the 5 Hz Pin blocker, the level trims and their reference, the
   driver's ticks a frame, the player that spreads notes over units and
   oversampling's decimator are ours, not the hardware's.
@@ -774,6 +821,14 @@ A cartridge's sound picks the Console revision whose slot carries it.
   crystal's trimmer reaches: it stands for a unit built on another
   crystal. The computer's 30 ppm crystal spread is a typical crystal's,
   with no source for these machines.
+- **The sweep's octave stop is the driver's, on its frames.** The stop and
+  its octave are ours. The driver counts the sweep's steps from the
+  documents' rules and clocks, not by reading the chip, and writes only at
+  its frames: where the sweep steps more often than the frame (the
+  handheld at paces 1 and 2, the console at paces 1 and 2, where a step
+  takes one or two half frames), the stop can land a step either side of
+  the one nearest an octave. A real unit whose sequencer starts elsewhere
+  would stop a step or so off too.
 - **The chips' own envelopes, as the driver keeps them.** Envelope Chip's
   paces, its decay past Sustain to 0, its releases and the 5B's envelope
   going to the newest note are ours. The driver counts a unit's steps from

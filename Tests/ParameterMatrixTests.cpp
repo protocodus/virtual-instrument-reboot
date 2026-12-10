@@ -8,6 +8,7 @@
 #include "DSP/RebootPresets.h"
 #include "ParameterMatrix.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <memory>
@@ -90,10 +91,15 @@ public:
     Limits LimitsFor(const Case& c) const override {
         Limits limits;
         limits.ceiling = protocodus::OutputStage<2>::kCeiling + 1.0e-6f;
-        // The longest release either patch takes, and a margin.
+        // The longest release either patch takes, and a margin. With Sync
+        // (1.1.0) the Release is a note value, Release sync time's, at the
+        // engine's 120 BPM, as no tempo is set here: 1/1 takes 2 s.
+        constexpr double kReleaseSyncMs[8] = { 0.0, 31.25, 62.5, 125.0, 250.0, 500.0, 1000.0, 2000.0 };
         double release = 0.0;
         for (const auto* values : { &c.values, &c.base }) {
-            const double r = ToControls(*values)[kRelease];
+            const Controls v = ToControls(*values);
+            const int synced = static_cast<int>(std::lround(std::clamp(v[kReleaseSync], 0.0, 7.0)));
+            const double r = v[kSync] >= 0.5 ? kReleaseSyncMs[synced] : v[kRelease];
             release = r > release ? r : release;
         }
         const double seconds = release / 1000.0 + 0.5;
@@ -177,7 +183,7 @@ public:
         case kGlide:
             with({ { kMode, 1 } });
             rule.reach = Reach::NewNotes;
-            rule.reason = "a glide is taken when a key moves a Mono note, not while it holds";
+            rule.reason = "a glide is taken when a Mono note starts or a key moves it, not while it holds";
             rule.history = "a glide starts wherever its note is";
             break;
         case kBendRange:
@@ -241,13 +247,26 @@ public:
         case kGlideSync:
             with({ { kSync, 1 }, { kMode, 1 } });
             rule.reach = Reach::NewNotes;
-            rule.reason = "a glide is taken when a key moves a Mono note, not while it holds";
+            rule.reason = "a glide is taken when a Mono note starts or a key moves it, not while it holds";
             rule.history = "a glide starts wherever its note is";
             break;
         case kVibratoDelaySync:
             with({ { kSync, 1 }, { kVibratoDepth, 50 } });
             rule.reach = Reach::NewNotes;
             rule.reason = "the delay counts from each note's start, so held notes are past it";
+            break;
+        case kAttackSync:
+            with({ { kSync, 1 } });
+            rule.reach = Reach::NewNotes;
+            rule.reason = "the attack climbs from each note's start, so held notes are at their peak";
+            break;
+        case kDecaySync:
+            with({ { kSync, 1 }, { kSustain, 5 } });
+            rule.reach = Reach::NewNotes;
+            rule.reason = "the decay falls from each note's peak, which held notes have passed";
+            break;
+        case kReleaseSync:
+            with({ { kSync, 1 } });
             break;
         default:
             break;
