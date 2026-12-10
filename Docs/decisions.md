@@ -3,6 +3,40 @@
 What was decided, by whom and on what grounds. A direction chosen by ear is
 recorded as chosen by ear; a measured one names its measure.
 
+## 2026-12-10 — 1.0.1: a third machine, the computer's POKEY, before release
+
+**Owner direction** (2026-12-10): asked to raise the Rack panel and add one
+more faithfully emulated chip in the same architecture, then "focus on
+distinct sound", "or different chip - we only need it to be described so we
+can replicate its audio microcode and circuitry"; chose **Atari 8-bit
+POKEY** on a card, and "do it 1.0.0".
+
+- **No version of its own.** An exception the owner made ("do it 1.0.0"):
+  the computer joins before the first upload, so it takes no bump. While
+  it was on a branch, 1.0.1 (the Handheld's denormal fix) reached main, and
+  versions only go up, so the computer ships in 1.0.1 with that fix rather
+  than as 1.0.2.
+- **Why POKEY.** It is described to the cycle by a public reference (the
+  Altirra Hardware Reference Manual, chapter 5 and Appendix E), and it
+  sounds unlike the other two machines: polynomial-masked squares and
+  buzzes, and a saw no other board can make, from two timers beating
+  through its high-pass flip-flop.
+- **Three parts, chosen for distinct sound (ours).** Tone (square, buzz,
+  grit), Filter (the high-pass saw, 4 to 32 steps) and Noise (five
+  colours). Two 16-bit voices, so every note has the full pitch range. The
+  serial two-tone mode and the slow clocks are in the core but no part
+  plays them.
+- **The Filter's pairs (ours, measured).** A saw that repeats exactly
+  needs channel 4's period to be a whole multiple of the pair's
+  difference; those pairs alone cannot keep long saws in tune past the
+  bass, so the driver takes them when one is within 2 cents of the key
+  and otherwise the nearest pair to the shape's length within 2 cents,
+  whose steps wander by a pulse a cycle. `Reboot.Boards` holds every key
+  within 2 cents to C5, 3 to C6 and 7 to C7. A 64-step shape was dropped:
+  it is in tune almost nowhere above the bass.
+- **Not decided by ear.** No one has listened to the computer against a
+  machine; the demos were not auditioned before this entry.
+
 ## 2026-12-04 — 0.11.0: two envelope modes, no Driver rate, a synced vibrato delay
 
 **Owner direction** (2026-12-04): "remove "loop" env mode, just keep chip and

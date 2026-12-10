@@ -1,12 +1,13 @@
 # Reboot
 
-Reboot is a sound-chip synthesizer: the sound hardware of two 8-bit
+Reboot is a sound-chip synthesizer: the sound hardware of three 8-bit
 machines, emulated from the published specifications of their chips and
 played from a keyboard. The handheld board is the APU from the Game Boy and
 Game Boy Color; the console board the 2A03 from the NES and Famicom (the
 2A07 on the PAL console), with the Famicom's cartridge chips beside it:
 Konami's VRC6, Nintendo's MMC5, Namco's 163, the Famicom Disk System's wave
-unit and Sunsoft's 5B. Every chip is an integer core that runs on its
+unit and Sunsoft's 5B; the computer board Atari's POKEY from the 8-bit
+computers (NTSC and PAL). Every chip is an integer core that runs on its
 machine's own clock, and a keyboard plays it through register writes, as a
 game's sound driver did, so the chip's own pitch steps, volume steps and
 quirks are what is heard. This repository holds the JUCE-free C++17 engine,
@@ -16,27 +17,28 @@ this repository has no release.
 
 ## Audio demos
 
-All eight factory presets, each playing a phrase written for it
-(`Tools/write_preset_midi.py`, committed in `Docs/audio/midi/`) through the
-shipping engine as the preset loads: on the handheld, a square lead with a
-delayed vibrato, a gliding bass on the wave channel, an arpeggio on the
-Color's pulse whose every step starts the envelope again, and a groove on
-the noise channel; on the console, the triangle's bass, a gliding pulse
-doubled and detuned, the VRC6's sawtooth and the disk unit's modulated wave
-on six consoles.
+Eight of the twelve factory presets, one side of the instrument each, each
+playing a phrase written for it (`Tools/write_preset_midi.py`, committed in
+`Docs/audio/midi/`) through the shipping engine as the preset loads: on the
+handheld, a square lead with a delayed vibrato and an arpeggio on the
+Color's pulse whose every step starts the envelope again; on the console,
+the triangle's bass, the VRC6's sawtooth and the disk unit's modulated wave
+on six consoles; on the computer, a bass on the saw its high-pass makes
+from two beating timers, a lead on its 4-bit pattern's buzz and its noise
+struck as a kit.
 
 <!-- audio-demos-begin -->
 
 | # | Preset | Demo | Length | Peak |
 | --- | --- | --- | --- | --- |
 | 1 | Square Lead | [01-square-lead.wav](Docs/audio/01-square-lead.wav) | 9.7 s | -12.1 dBFS |
-| 2 | Wave Bass | [02-wave-bass.wav](Docs/audio/02-wave-bass.wav) | 8.4 s | -11.6 dBFS |
 | 3 | Pocket Arp | [03-pocket-arp.wav](Docs/audio/03-pocket-arp.wav) | 10.4 s | -16.9 dBFS |
-| 4 | Static Snare | [04-static-snare.wav](Docs/audio/04-static-snare.wav) | 10.8 s | -15.8 dBFS |
 | 5 | Triangle Bass | [05-triangle-bass.wav](Docs/audio/05-triangle-bass.wav) | 8.3 s | -17.5 dBFS |
-| 6 | Pulse Glide | [06-pulse-glide.wav](Docs/audio/06-pulse-glide.wav) | 9.0 s | -19.2 dBFS |
 | 7 | Saw Lead | [07-saw-lead.wav](Docs/audio/07-saw-lead.wav) | 8.4 s | -18.8 dBFS |
 | 8 | Disk Organ | [08-disk-organ.wav](Docs/audio/08-disk-organ.wav) | 10.2 s | -7.9 dBFS |
+| 9 | Filter Bass | [09-filter-bass.wav](Docs/audio/09-filter-bass.wav) | 10.2 s | -19.3 dBFS |
+| 10 | Buzz Lead | [10-buzz-lead.wav](Docs/audio/10-buzz-lead.wav) | 9.9 s | -21.0 dBFS |
+| 12 | Metal Hits | [12-metal-hits.wav](Docs/audio/12-metal-hits.wav) | 10.5 s | -16.4 dBFS |
 
 <!-- audio-demos-end -->
 
@@ -48,9 +50,28 @@ WAVs are rendered and committed by hand after a change that alters them.
 
 ## Version history
 
-### 1.0.1 — 2026-12-10 — no denormal tail in the Handheld's coupling capacitor
+### 1.0.1 — 2026-12-10 — the computer, and no denormal tail
 
-The Handheld's output capacitor decayed into subnormal numbers during silence, which slowed hosts without flush-to-zero (the Rack) about 5 times; it now lands on zero below -2000 dBFS. Sound is unchanged.
+- **A third machine, the computer.** Atari's POKEY on the 8-bit computers'
+  clock, NTSC or PAL, from the Altirra Hardware Reference Manual: its four
+  timers joined into two 16-bit voices, its 4-, 5-, 9- and 17-bit
+  polynomial counters, its high-pass flip-flops and its DAC's compression
+  and output stage. Three parts: **Tone** (a square, the 4-bit pattern's
+  buzz, and the 5-bit pattern's gritty square), **Filter** (a saw from two
+  timers beating through the high-pass, 4 to 32 steps long) and **Noise**
+  (five colours, white to metal). The Board control gains its third value,
+  the Sound list three entries, and the factory bank four presets: Filter
+  Bass, Buzz Lead, Grit Arp and Metal Hits. The computer joined before the
+  first upload, so it takes no version of its own (owner, 2026-12-10): it
+  ships in 1.0.1 with the fix below.
+- **Demos.** Eight of the twelve presets, across the three machines; Wave
+  Bass, Static Snare and Pulse Glide no longer have one.
+- Otherwise the handheld and the console are 0.11.2's, sample for sample
+  apart from their level trims, measured again with the rest.
+- **No denormal tail in the Handheld's coupling capacitor.** It decayed
+  into subnormal numbers during silence, which slowed hosts without
+  flush-to-zero (the Rack) about 5 times; it now lands on zero below
+  -2000 dBFS. Sound is unchanged.
 
 ### 1.0.0 — 2026-12-09 — first commercial release
 
@@ -403,6 +424,54 @@ reviewed, including the 0.5.1 pulse-sequencer audit, is in the
   (nes-audio-tests, db_5b): its square at volume 12 measured 1.3 dB under the
   APU's at full volume, so its loudest channel is 7.7 dB over the APU's pulse.
 
+### The computer (Atari 400/800, XL and XE: POKEY)
+
+The Altirra Hardware Reference Manual (Avery Lee, 2026-01-02 edition) is
+the source; MAME's `pokey.cpp` (BSD-3-Clause) was read for the order of a
+cycle's events and nothing else. Section numbers below are the manual's.
+
+- **Chip (spec):** four 8-bit timers on the machine clock, 1789773 Hz NTSC
+  (14.31818 MHz / 8) or 1773447 Hz PAL, or on its 64 kHz and 15 kHz
+  clocks: a timer pulses every N + 4 cycles alone on the machine clock,
+  N + 7 joined into a 16-bit pair, (N + 1) 28 or 114 cycles on a slow
+  clock (5.3); a write to AUDF takes effect at the next reload; STIMER
+  restarts every timer 3 cycles on and sets the output flip-flops. Each
+  pulse toggles a channel's flip-flop or samples a polynomial counter
+  (4-bit, 5-bit, 9- or 17-bit, their patterns `Tools/generate_poly.py`
+  writes and checks against the manual's, RANDOM's sequence included),
+  and the 5-bit counter can mask pulses (Table 8); the counters are held
+  in the initialisation mode and start from zero when it ends (5.2). The
+  high-pass flip-flops sample channels 1 and 2 at channels 3's and 4's
+  pulses, and the XOR after them inverts channels 1 and 2 even with the
+  filter off (5.6). Volume-only forces a channel on after it.
+- **DAC and output stage (reported):** Appendix E's model: each channel's
+  volume bits drop 0.12, 0.26, 0.56 and 1.12 V, summed and normalised by
+  8.24, through a saturating curve (linear to 0.14, then exponential), a
+  first high-pass of 2.6 ms whose output clips at -0.50 and +0.65, and a
+  second of 24.7 ms, with no low-pass. **Pin** takes the curve's output
+  through the 5 Hz blocker; **Line** takes both stages.
+- **The driver (ours):** AUDCTL joins channels 1 and 2 and 3 and 4 on the
+  machine clock, so the computer has two 16-bit voices, heard on channels
+  2 and 4 with 1 and 3 silent. **Tone** writes AUDC $A, $C or $2 for a
+  square (2 pulses a cycle), the 4-bit pattern (15) or the square the
+  5-bit pattern masks (15 toggles in 31 pulses, so 62), at periods that
+  share no factor with the pattern, so every step of it is heard.
+  **Filter** plays both pairs as one voice: channel 2 at P, channel 4 at
+  P + d, the high-pass clocked by channel 4, and STIMER at each note so
+  the saw starts in phase. The saw is their pulse rates' difference, a
+  steps long, and repeats exactly only when d divides P; the driver
+  prefers such a pair within 2 cents of the key, else the pair nearest the
+  shape's length, whose steps wander by a pulse from cycle to cycle
+  (Driver/ComputerDriver.h, BeatFor). **Noise** writes the 17-bit pattern
+  pure (White) or masked by the 5-bit one (Crackle), the 9-bit (Metal),
+  the 4-bit masked by the 5-bit (Growl) or the 9-bit masked (Rattle), a
+  key setting the rate. The computer has no envelope or sweep unit, so its
+  envelopes are the driver's.
+- **Units (estimate):** no crystal tolerance is published for these
+  machines, so a unit's crystal lies within a typical crystal's 30 ppm
+  either way; its warm-up is up to a second (ours, as the handheld's), and
+  its level and corners spread 5 % and 10 % as the other boards' do.
+
 ### The band-limited renderer
 
 A board's output is exactly a list of steps, each on a clock cycle. Each step
@@ -586,7 +655,7 @@ machine blackbox.
 
 | Control | Range | What it does |
 | --- | --- | --- |
-| Board | Handheld, Console | the machine |
+| Board | Handheld, Console, Computer | the machine |
 | Revision | per board (above) | the machine's model |
 | Expansion | none, A to E | the Famicom's cartridge chip |
 | Expansion channels | 1 to 8 | how many channels expansion C runs |
@@ -626,7 +695,8 @@ ignores it and a front end shows nothing for it.
 A front end may show one **Sound** list in place of Board, Expansion and Part
 (`kSounds`, written by `SetSound`; ours): Handheld Pulse, Wave and Noise,
 Console Pulse, Triangle and Noise, and the cartridges' A Pulse, A Saw,
-B Pulse, C Wave, D Disk and E Square, every part the machines offer once.
+B Pulse, C Wave, D Disk and E Square, and Computer Tone, Filter and Noise,
+every part the machines offer once.
 A cartridge's sound picks the Console revision whose slot carries it.
 
 ## Known gaps
@@ -691,7 +761,8 @@ A cartridge's sound picks the Console revision whose slot carries it.
   run 50 to 70 ppm slow, and its spread is that report's 20 ppm range. The
   warm-ups are ours. Detune's pull reaches 25 cents, 1.5 %, which no
   crystal's trimmer reaches: it stands for a unit built on another
-  crystal.
+  crystal. The computer's 30 ppm crystal spread is a typical crystal's,
+  with no source for these machines.
 - **The chips' own envelopes, as the driver keeps them.** Envelope Chip's
   paces, its decay past Sustain to 0, its releases and the 5B's envelope
   going to the newest note are ours. The driver counts a unit's steps from
@@ -707,6 +778,19 @@ A cartridge's sound picks the Console revision whose slot carries it.
   console's triangle under its pulses), and chords on the console's
   nonlinear mixer and the 5B's amplifier sum as the hardware sums them, not
   as their trimmed single notes would.
+- **The computer.** Every analog figure is Appendix E's model of one
+  machine's output, not our measurement; the 64-pulse saw the Filter
+  could ask for is in tune almost nowhere above the bass, so its longest
+  shape is 32, and above C5 the shapes run short of in-tune pairs and come
+  to sound alike (the chip's grid, not the driver's). Metal, Growl and
+  Rattle reach the chip's fastest timer, 7 cycles, near C5, and keys above
+  that sound the same. The serial port's two-tone mode, the 1.79 MHz
+  clock on an unjoined channel 3, the 15 kHz and 64 kHz clocks and
+  joined slow pairs are in the core and its tests but no part plays them.
+  At the top keys the noise runs the chip at 256 thousand pulses a second
+  a voice: Metal Hits' eight-note stress chord takes up to 11 % of one
+  core in a block on the development container, over the 10 % budget
+  (U12), where every other preset stays under 5 %.
 - **Not measured.** No value here is our own capture of real hardware yet;
   every analog figure is reported. No one has listened to these demos
   against the machines.
@@ -743,7 +827,7 @@ control to its extremes and the engine's input to garbage.
 
 Reboot is source-available under the PolyForm Noncommercial License 1.0.0
 with an additional permission for official builds; see [LICENSE](LICENSE) and
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Game Boy, NES, Famicom
-and the chip names are trademarks of
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Game Boy, NES, Famicom,
+Atari and the chip names are trademarks of
 their owners, named here only to say which hardware is emulated; Reboot is
 not affiliated with or endorsed by any of them.

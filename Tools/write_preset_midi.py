@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Write the committed README demo phrases, Docs/audio/midi/<NN>-<slug>.mid.
 
-Every one of the eight factory presets gets a demo (README G3): the
-handheld's square lead, wave bass, arpeggio and noise snare, the console's
-triangle bass, its gliding pulses doubled, the cartridge saw and the disk
-unit's modulated wave. NN is the preset's program number. Every phrase is
+Eight of the twelve factory presets get a demo (README G3), one side of
+the instrument each across its three machines: the handheld's square lead
+and its arpeggio; the console's triangle bass, the cartridge saw and the
+disk unit's modulated wave; the computer's high-pass saw bass, its 4-bit
+buzz lead and its noise struck as a kit. Wave Bass, Static Snare, Pulse
+Glide and Grit Arp are left out: each plays a side another demo already
+shows (a bass, the noise, a pulse lead, an arpeggio). NN is the preset's program number. Every phrase is
 original. The .mid files are the committed sources the demo renderer reads;
 this script only records how they were written. Re-run it only to change a
 phrase on purpose, and commit the changed .mid files on their own:
@@ -126,15 +129,6 @@ def pocket_arp():
     return p
 
 
-def pulse_glide():
-    # A legato line the doubled pulses glide through, vibrato on the long notes.
-    p = Phrase(100)
-    p.legato(0, [("A4", 1), ("C5", 0.5), ("D5", 0.5), ("E5", 2), ("G5", 0.5), ("E5", 0.5),
-                 ("D5", 1), ("C5", 1.5), ("D5", 0.5), ("A4", 3)], velocity=100)
-    p.bend(10.5, 0.0)
-    return p
-
-
 def saw_lead():
     # A bluesy line on the cartridge's saw, bent into its last note.
     p = Phrase(96)
@@ -161,33 +155,6 @@ def disk_organ():
     return p
 
 
-def wave_bass():
-    # A bass line on the handheld's wave channel, an octave under these keys,
-    # gliding where the keys overlap.
-    p = Phrase(100)
-    p.legato(0, [("C4", 0.5), ("C4", 0.5), ("G4", 0.5), ("C4", 0.5), ("Bb3", 0.5), ("Bb3", 0.5), ("F4", 0.5),
-                 ("Bb3", 0.5), ("Ab3", 0.5), ("Ab3", 0.5), ("Eb4", 0.5), ("Ab3", 0.5), ("G3", 0.5), ("D4", 0.5),
-                 ("G3", 0.5), ("B3", 0.5), ("C4", 2)], velocity=110)
-    return p
-
-
-def static_snare():
-    # A groove on the noise channel: low keys a thud, middle keys a snare,
-    # high keys a hat, each as loud as it is struck.
-    p = Phrase(116)
-    for bar in range(4):
-        b = bar * 4
-        for beat in (0, 2.5):
-            p.note(b + beat, 0.25, "C2", 120)
-        for beat in (1, 3):
-            p.note(b + beat, 0.25, "E5", 112)
-        for i in range(8):
-            p.note(b + i * 0.5, 0.1, "C8", 64 if i % 2 else 84)
-    p.note(15.5, 0.25, "E5", 96)
-    p.note(15.75, 0.25, "E5", 120)
-    return p
-
-
 def triangle_bass():
     # The console's triangle an octave under these keys: no volume, so every
     # note is as loud and stops dead.
@@ -198,11 +165,48 @@ def triangle_bass():
     return p
 
 
+def filter_bass():
+    # The computer's two beating timers make a saw an octave under these keys;
+    # overlapping keys glide.
+    p = Phrase(112)
+    p.legato(0, [("A3", 0.5), ("A3", 0.5), ("C4", 0.5), ("A3", 0.5), ("E4", 0.75), ("D4", 0.25), ("C4", 0.5),
+                 ("G3", 0.5), ("F3", 0.5), ("F3", 0.5), ("A3", 0.5), ("C4", 0.5), ("G3", 0.5), ("G3", 0.5),
+                 ("B3", 0.5), ("D4", 0.5), ("A3", 0.5), ("A3", 0.5), ("C4", 0.5), ("E4", 0.5), ("D4", 0.5),
+                 ("C4", 0.5), ("B3", 0.5), ("G3", 0.5), ("A3", 2.5)], velocity=110)
+    return p
+
+
+def buzz_lead():
+    # A minor melody on the 4-bit pattern's buzz, vibrato on the held notes.
+    p = Phrase(104)
+    p.legato(0, [("E4", 0.5), ("G4", 0.5), ("A4", 1.5), ("B4", 0.5), ("C5", 0.5), ("B4", 0.5), ("A4", 1),
+                 ("G4", 0.5), ("E4", 0.5), ("D4", 1), ("E4", 0.5), ("G4", 0.5), ("A4", 1), ("G4", 0.5), ("D4", 0.5),
+                 ("E4", 3)], velocity=104)
+    return p
+
+
+def metal_hits():
+    # The noise as a kit: a low key a thud, middle keys a clank, high keys a
+    # tick, each as loud as it is struck.
+    p = Phrase(120)
+    for bar in range(4):
+        b = bar * 4
+        for beat in (0, 1.5, 2.5):
+            p.note(b + beat, 0.25, "C3", 118)
+        for beat in (1, 3):
+            p.note(b + beat, 0.25, "G5", 110)
+        for i in range(8):
+            p.note(b + i * 0.5, 0.1, "C7", 60 if i % 2 else 82)
+    p.note(15.5, 0.25, "G5", 96)
+    p.note(15.75, 0.25, "C6", 124)
+    return p
+
+
 # Slug and phrase of each demo's preset; the number is its place in the bank.
 DEMOS = [
-    ("square-lead", square_lead), ("wave-bass", wave_bass), ("pocket-arp", pocket_arp),
-    ("static-snare", static_snare), ("triangle-bass", triangle_bass), ("pulse-glide", pulse_glide),
-    ("saw-lead", saw_lead), ("disk-organ", disk_organ),
+    ("square-lead", square_lead), ("pocket-arp", pocket_arp), ("triangle-bass", triangle_bass),
+    ("saw-lead", saw_lead), ("disk-organ", disk_organ), ("filter-bass", filter_bass), ("buzz-lead", buzz_lead),
+    ("metal-hits", metal_hits),
 ]
 
 

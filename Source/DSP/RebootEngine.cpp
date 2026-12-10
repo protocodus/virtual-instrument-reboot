@@ -116,7 +116,9 @@ void Engine::Apply(bool forceReset) {
 
     settings_.board = static_cast<BoardKind>(dsp::math::Clamp(Round(c[kBoard]), 0, static_cast<int>(BoardKind::Count) - 1));
     const bool console = settings_.board == BoardKind::Console;
-    const int revisions = console ? static_cast<int>(Console::kRevisions) : static_cast<int>(Handheld::kRevisions);
+    const int revisions = console ? static_cast<int>(Console::kRevisions)
+        : settings_.board == BoardKind::Computer ? static_cast<int>(Computer::kRevisions)
+                                                 : static_cast<int>(Handheld::kRevisions);
     settings_.revision = dsp::math::Clamp(Round(c[kRevision]), 0, revisions - 1);
     settings_.expansion = console && settings_.revision == Console::kFamicom
         ? dsp::math::Clamp(Round(c[kExpansion]), 0, Console::kCartridges - 1) : Console::kNone;

@@ -16,6 +16,8 @@ enum class Voice : std::uint8_t {
     Saw,       // the VRC6's accumulator
     Tone,      // a square with no duty register (the 5B)
     Noise,
+    Distortion, // the computer's 16-bit pair, its pulses through a polynomial counter's distortion
+    HighPass,   // the computer's pair high-passed by the other pair: their beat
 };
 
 // A note's settings in the chip's own units. The driver computes `period` with

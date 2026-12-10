@@ -19,14 +19,17 @@ namespace protocodus::reboot {
 // A row of the table is one machine as it runs, on one path: the handheld's
 // two revisions; the front-loader and the PAL console; the Famicom alone and
 // with cartridges A, B, D and E; then the Famicom with cartridge C at each
-// of its channel counts. Each row holds every part's eight shapes.
-constexpr int kTrimVariants = 2 + 2 + 5 + 8;
+// of its channel counts; then the computer's two revisions. Each row holds
+// every part's eight shapes.
+constexpr int kTrimVariants = 2 + 2 + 5 + 8 + 2;
 constexpr int kTrimRows = kTrimVariants * 2;
 constexpr int kTrimShapes = 8;
 
 constexpr int TrimVariant(const MachineSettings& s) noexcept {
     if (s.board == BoardKind::Handheld)
         return s.revision;
+    if (s.board == BoardKind::Computer)
+        return 17 + s.revision;
     if (s.revision != Console::kFamicom)
         return s.revision == Console::kPal ? 3 : 2;
     switch (s.expansion) {

@@ -10,10 +10,12 @@
 // it plays on them. Keys a part cannot reach go to its board's fallback part
 // (ours, README How it works): the handheld's CH3 below the pulses' 64 Hz
 // (loaded with the chosen Pulse duty wave), the console's triangle below the
-// pulses' 54.6 Hz.
+// pulses' 54.6 Hz. The computer's parts reach every key and have none.
 
+#include "../Boards/Computer.h"
 #include "../Boards/Console.h"
 #include "../Boards/Handheld.h"
+#include "ComputerDriver.h"
 #include "ConsoleDriver.h"
 #include "DriverTypes.h"
 #include "HandheldDriver.h"
@@ -23,7 +25,7 @@
 
 namespace protocodus::reboot {
 
-enum class BoardKind : int { Handheld, Console, Count };
+enum class BoardKind : int { Handheld, Console, Computer, Count };
 
 struct MachineSettings {
     BoardKind board = BoardKind::Handheld;
@@ -49,11 +51,13 @@ public:
     void Prepare(int sampleRate, const Console::Curve5B& levels, int serial = 0) {
         handheld_.Prepare(sampleRate, TraitsOf(BoardKind::Handheld, serial));
         console_.Prepare(sampleRate, levels, TraitsOf(BoardKind::Console, serial));
+        computer_.Prepare(sampleRate, TraitsOf(BoardKind::Computer, serial));
     }
 
     // The unit with `serial` of a board: 0 the nominal one (Board.h).
     [[nodiscard]] static UnitTraits TraitsOf(BoardKind kind, int serial) noexcept {
-        return DrawTraits(kind == BoardKind::Handheld ? Handheld::kSpread : Console::kSpread,
+        return DrawTraits(kind == BoardKind::Handheld ? Handheld::kSpread
+                          : kind == BoardKind::Computer ? Computer::kSpread : Console::kSpread,
                           static_cast<std::uint32_t>(serial));
     }
 
@@ -69,6 +73,12 @@ public:
             settings_.revision = Clamp(s.revision, Handheld::kRevisions);
             handheld_.Reset(settings_.revision, trim);
             handheldDriver_.Boot(handheld_);
+            settings_.expansion = Console::kNone;
+            break;
+        case BoardKind::Computer:
+            settings_.revision = Clamp(s.revision, Computer::kRevisions);
+            computer_.Reset(settings_.revision, trim);
+            computerDriver_.Boot(computer_);
             settings_.expansion = Console::kNone;
             break;
         default:
@@ -91,6 +101,12 @@ public:
         case BoardKind::Handheld: {
             static constexpr Part kHandheld[] = { { 0, 2, Voice::Pulse }, { 2, 1, Voice::Wave }, { 3, 1, Voice::Noise } };
             return index < 3 ? kHandheld[index] : Part {};
+        }
+        case BoardKind::Computer: {
+            // Tone on both pairs, the Filter on the two together, Noise on
+            // both pairs (Driver/ComputerDriver.h).
+            static constexpr Part kComputer[] = { { 0, 2, Voice::Distortion }, { 0, 1, Voice::HighPass }, { 0, 2, Voice::Noise } };
+            return index < 3 ? kComputer[index] : Part {};
         }
         default:
             switch (index) {
@@ -122,6 +138,8 @@ public:
         switch (kind_) {
         case BoardKind::Handheld:
             return part.voice == Voice::Pulse ? Part { 2, 1, Voice::Pulse } : Part {};
+        case BoardKind::Computer:
+            return {};
         default:
             return part.voice != Voice::Noise && part.voice != Voice::Triangle ? Part { 2, 1, Voice::Triangle } : Part {};
         }
@@ -133,7 +151,9 @@ public:
         case Voice::Pulse:
             return kind_ == BoardKind::Console && ConsoleDriver::EightDuties(console_, channel) ? 8 : 4;
         case Voice::Wave: case Voice::ModWave: return kWaveCount;
-        case Voice::Noise: return 2;
+        case Voice::Noise: return kind_ == BoardKind::Computer ? ComputerDriver::kNoiseShapes : 2;
+        case Voice::Distortion: return ComputerDriver::kToneShapes;
+        case Voice::HighPass: return ComputerDriver::kFilterShapes;
         default: return 1;
         }
     }
@@ -144,6 +164,11 @@ public:
         den = 1;
         switch (kind_) {
         case BoardKind::Handheld: num = Handheld::kFrameCycles; break;
+        case BoardKind::Computer:
+            // The manual's 4.1: 114 cycles a line, 29868 cycles a frame on
+            // NTSC and 35568 on PAL; here in half cycles.
+            num = settings_.revision == Computer::kPal ? 2 * 35568 : 2 * 29868;
+            break;
         default:
             // NESdev Wiki, "Cycle reference chart": 29780.5 CPU cycles a
             // frame on NTSC, 33247.5 on PAL.
@@ -156,6 +181,7 @@ public:
     [[nodiscard]] double ClockHz() const noexcept {
         switch (kind_) {
         case BoardKind::Handheld: return static_cast<double>(gb::kClock);
+        case BoardKind::Computer: return computer_.ClockHz();
         default: return console_.CpuHz();
         }
     }
@@ -163,30 +189,44 @@ public:
     [[nodiscard]] std::int64_t CycleAt(int frame) const noexcept {
         switch (kind_) {
         case BoardKind::Handheld: return handheld_.CycleAt(frame);
+        case BoardKind::Computer: return computer_.CycleAt(frame);
         default: return console_.CycleAt(frame);
         }
     }
 
     [[nodiscard]] std::int64_t Now() const noexcept {
-        return kind_ == BoardKind::Handheld ? handheld_.Now() : console_.Now();
+        switch (kind_) {
+        case BoardKind::Handheld: return handheld_.Now();
+        case BoardKind::Computer: return computer_.Now();
+        default: return console_.Now();
+        }
     }
 
     // Where a cycle of this block falls in it (in the step buffer's
     // positions, under the block's length), and the first cycle at or after
     // such a position: how one unit's moment is found on another's clock.
     [[nodiscard]] std::int64_t Position(std::int64_t cycle) const noexcept {
-        return kind_ == BoardKind::Handheld ? handheld_.Position(cycle) : console_.Position(cycle);
+        switch (kind_) {
+        case BoardKind::Handheld: return handheld_.Position(cycle);
+        case BoardKind::Computer: return computer_.Position(cycle);
+        default: return console_.Position(cycle);
+        }
     }
     [[nodiscard]] std::int64_t CycleAtPosition(std::int64_t position) const noexcept {
-        return kind_ == BoardKind::Handheld ? handheld_.CycleAtPosition(position) : console_.CycleAtPosition(position);
+        switch (kind_) {
+        case BoardKind::Handheld: return handheld_.CycleAtPosition(position);
+        case BoardKind::Computer: return computer_.CycleAtPosition(position);
+        default: return console_.CycleAtPosition(position);
+        }
     }
 
     // A trimmer on the unit's crystal, turned at the block's start.
     void SetTrim(std::int64_t trim) noexcept {
-        if (kind_ == BoardKind::Handheld)
-            handheld_.SetTrim(trim);
-        else
-            console_.SetTrim(trim);
+        switch (kind_) {
+        case BoardKind::Handheld: handheld_.SetTrim(trim); break;
+        case BoardKind::Computer: computer_.SetTrim(trim); break;
+        default: console_.SetTrim(trim); break;
+        }
     }
 
     [[nodiscard]] std::int64_t NextEvent() const noexcept {
@@ -196,6 +236,7 @@ public:
     void RunTo(std::int64_t cycle) {
         switch (kind_) {
         case BoardKind::Handheld: handheldDriver_.RunTo(handheld_, cycle); break;
+        case BoardKind::Computer: computer_.RunTo(cycle); break;
         default: console_.RunTo(cycle); break;
         }
     }
@@ -208,6 +249,7 @@ public:
     [[nodiscard]] int QuantizeVolume(int channel, Voice voice, double gain) const noexcept {
         switch (kind_) {
         case BoardKind::Handheld: return HandheldDriver::QuantizeVolume(channel, voice, gain);
+        case BoardKind::Computer: return ComputerDriver::QuantizeVolume(gain);
         default: return ConsoleDriver::QuantizeVolume(channel, voice, gain);
         }
     }
@@ -215,22 +257,32 @@ public:
     [[nodiscard]] bool PeriodFor(int channel, Voice voice, double hz, int shape, std::int64_t& period) const noexcept {
         switch (kind_) {
         case BoardKind::Handheld: return handheldDriver_.PeriodFor(channel, voice, hz, shape, period);
+        case BoardKind::Computer: return ComputerDriver::PeriodFor(computer_, voice, hz, shape, period);
         default: return consoleDriver_.PeriodFor(console_, channel, voice, hz, shape, period);
         }
     }
 
     // The channel's own envelope unit, if it has one (DriverTypes.h).
     [[nodiscard]] EnvelopeUnit EnvelopeOf(int channel) const noexcept {
-        return kind_ == BoardKind::Handheld ? HandheldDriver::EnvelopeOf(channel) : ConsoleDriver::EnvelopeOf(console_, channel);
+        switch (kind_) {
+        case BoardKind::Handheld: return HandheldDriver::EnvelopeOf(channel);
+        case BoardKind::Computer: return {};   // POKEY has no envelope unit
+        default: return ConsoleDriver::EnvelopeOf(console_, channel);
+        }
     }
 
     [[nodiscard]] bool HasSweep(int channel) const noexcept {
-        return kind_ == BoardKind::Handheld ? HandheldDriver::HasSweep(channel) : ConsoleDriver::HasSweep(channel);
+        switch (kind_) {
+        case BoardKind::Handheld: return HandheldDriver::HasSweep(channel);
+        case BoardKind::Computer: return false;
+        default: return ConsoleDriver::HasSweep(channel);
+        }
     }
 
     void Start(int channel, const ChannelSettings& s) {
         switch (kind_) {
         case BoardKind::Handheld: handheldDriver_.Start(handheld_, channel, s); break;
+        case BoardKind::Computer: computerDriver_.Start(computer_, channel, s); break;
         default: consoleDriver_.Start(console_, channel, s); break;
         }
     }
@@ -238,6 +290,7 @@ public:
     void Change(int channel, const ChannelSettings& s) {
         switch (kind_) {
         case BoardKind::Handheld: handheldDriver_.Change(handheld_, channel, s); break;
+        case BoardKind::Computer: computerDriver_.Change(computer_, channel, s); break;
         default: consoleDriver_.Change(console_, channel, s); break;
         }
     }
@@ -245,6 +298,7 @@ public:
     void Stop(int channel) {
         switch (kind_) {
         case BoardKind::Handheld: handheldDriver_.Stop(handheld_, channel); break;
+        case BoardKind::Computer: computerDriver_.Stop(computer_, channel); break;
         default: consoleDriver_.Stop(console_, channel); break;
         }
     }
@@ -265,6 +319,9 @@ public:
             handheldDriver_.RunTo(handheld_, handheld_.CycleAt(frames));
             handheld_.Render(frames, path, left, right);
             break;
+        case BoardKind::Computer:
+            computer_.Render(frames, path, left, right);
+            break;
         default:
             console_.Render(frames, path, left, right);
             break;
@@ -273,6 +330,7 @@ public:
 
     [[nodiscard]] const Handheld& HandheldBoard() const noexcept { return handheld_; }
     [[nodiscard]] const Console& ConsoleBoard() const noexcept { return console_; }
+    [[nodiscard]] const Computer& ComputerBoard() const noexcept { return computer_; }
 
 private:
     static int Clamp(int revision, int count) noexcept { return revision < 0 ? 0 : revision >= count ? count - 1 : revision; }
@@ -283,6 +341,8 @@ private:
     HandheldDriver handheldDriver_;
     Console console_;
     ConsoleDriver consoleDriver_;
+    Computer computer_;
+    ComputerDriver computerDriver_;
 };
 
 } // namespace protocodus::reboot

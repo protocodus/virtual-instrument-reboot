@@ -114,6 +114,8 @@ std::vector<Variant> Variants() {
         v.push_back({ 1, Console::kFamicom, cart, 4 });
     for (int n = 1; n <= 8; ++n)
         v.push_back({ 1, Console::kFamicom, Console::kN163, n });
+    v.push_back({ 2, Computer::kNtsc, 0, 4 });
+    v.push_back({ 2, Computer::kPal, 0, 4 });
     return v;
 }
 
