@@ -48,6 +48,10 @@ WAVs are rendered and committed by hand after a change that alters them.
 
 ## Version history
 
+### 1.0.1 — 2026-12-10 — no denormal tail in the Handheld's coupling capacitor
+
+The Handheld's output capacitor decayed into subnormal numbers during silence, which slowed hosts without flush-to-zero (the Rack) about 5 times; it now lands on zero below -2000 dBFS. Sound is unchanged.
+
 ### 1.0.0 — 2026-12-09 — first commercial release
 
 No change to the sound or the engine from 0.11.2: 1.0.0 is the engine that Reboot 1.0.0f2, the first Rack Extension release, ships.

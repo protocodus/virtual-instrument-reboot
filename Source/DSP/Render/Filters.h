@@ -113,7 +113,10 @@ public:
     void Settle(double in) noexcept { capacitor_ = in; }
     double Process(double in) noexcept {
         const double out = in - capacitor_;
-        capacitor_ = in - out * factor_;
+        // Silence leaves the charge decaying geometrically into the subnormal
+        // range, where a host without flush-to-zero (the Rack) runs every
+        // later sample about 5x slower. 1e-100 is -2000 dBFS.
+        capacitor_ = dsp::math::FlushDenormal(in - out * factor_);
         return out;
     }
     [[nodiscard]] double factor() const noexcept { return factor_; }

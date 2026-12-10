@@ -6,6 +6,7 @@
 #include "DSP/Driver/Machine.h"
 #include "DSP/Render/BlepKernel.h"
 #include "DSP/Render/Decimator.h"
+#include "DSP/Render/Filters.h"
 
 #include <algorithm>
 #include <array>
@@ -889,7 +890,22 @@ void TestUnits() {
     }
 }
 
+// Silence after a loud step must leave the coupling capacitor exactly zero,
+// not decaying through the subnormal range (flush-to-zero is off in the Rack).
+void TestChargeHighPassLandsOnZero() {
+    ChargeHighPass hp;
+    hp.Design(0.999958, kRate);   // the original handheld's factor per clock
+    for (int i = 0; i < 1000; ++i)
+        hp.Process(0.5);
+    double last = 1.0;
+    for (int i = 0; i < 60 * kRate; ++i)
+        last = hp.Process(0.0);
+    Check(last == 0.0, "ChargeHighPass output is exactly zero after a minute of silence");
+    Check(std::fpclassify(hp.Process(0.0)) == FP_ZERO, "ChargeHighPass holds no subnormal state");
+}
+
 int main() {
+    TestChargeHighPassLandsOnZero();
     TestKernels();
     TestStereoDecimatorHistory();
     auto machine = std::make_unique<Machine>();
