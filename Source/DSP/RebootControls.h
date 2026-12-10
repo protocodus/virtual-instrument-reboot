@@ -61,7 +61,7 @@ enum Control : int {
     kEnvelope,          // 0 the driver writes every volume step; 1 the channel's own envelope unit plays them where it has one (0.7.0 to 0.10.0's 2, Loop, plays as 1)
     kSweep,             // the pulse sweep's step from a note's start, -7 to 7: + up, - down, the size 8 - its shift; 0 none
     kSweepPace,         // the sweep's steps apart, 1 to 8 of its unit's ticks
-    kSides,             // the handheld's sides: 0 every channel to both, 1 pulse 1 left and pulse 2 right; ignored with Double on (1.1.1)
+    kSides,             // the handheld's sides: 0 every channel to both, 1 pulse 1 left and pulse 2 right; ignored with Double on (1.1.2)
     kLoad,              // what the handheld's socket drives on Line: 0 a line input, 1 headphones of 32 Ohm
     // Added in 0.8.0, each at the value that plays as 0.7.0 did.
     kSync,              // 1 Arp rate, Vibrato rate, (from 0.9.0) Glide, (from 0.11.0) Vibrato delay and (from 1.1.0) Attack, Decay and Release as note values at the song's tempo (SetTempo), on the driver's ticks nearest them

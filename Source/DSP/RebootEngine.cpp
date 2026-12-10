@@ -98,7 +98,7 @@ void Engine::Apply(bool forceReset) {
     envelope_ = dsp::math::Clamp(Round(c[kEnvelope]), 0, 1);
     sweep_ = dsp::math::Clamp(Round(c[kSweep]), -7, 7);
     sweepPace_ = dsp::math::Clamp(Round(c[kSweepPace]), 1, 8);
-    // Double wins over Spread (1.1.1): Double folds each set to one side,
+    // Double wins over Spread (1.1.2): Double folds each set to one side,
     // which would sum Spread's left and right pulses back together at half
     // their level, a 6 dB loss and no stereo. **ours**
     spread_ = c[kSides] >= 0.5 && !double_;
@@ -480,7 +480,7 @@ void Engine::Strike(Key& note) {
         break;
     case 1:
         if (mono_ >= 0 && slots_[mono_].gate) {
-            // 1.1.1: every key-down starts the envelope again, the held key
+            // 1.1.2: every key-down starts the envelope again, the held key
             // under it or not, as a mono synth's retrigger does: a fast trill
             // overlaps its keys, and without it the envelope ran out and the
             // trill fell silent (owner, 2026-12-10: "use retrigger mode i
@@ -560,7 +560,7 @@ void Engine::FollowHeld() {
         if (mono_ < 0) {
             mono_ = StartMono(top.key, top.velocity);
         } else if (slots_[mono_].key != top.key) {
-            // The return to a held key starts its envelope again too (1.1.1).
+            // The return to a held key starts its envelope again too (1.1.2).
             Restart(slots_[mono_]);
             Retarget(top.key, top.velocity, true);
         }

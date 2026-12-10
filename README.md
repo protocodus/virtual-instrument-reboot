@@ -31,14 +31,14 @@ struck as a kit.
 
 | # | Preset | Demo | Length | Peak |
 | --- | --- | --- | --- | --- |
-| 1 | Square Lead | [01-square-lead.wav](Docs/audio/01-square-lead.wav) | 9.7 s | -12.1 dBFS |
-| 3 | Pocket Arp | [03-pocket-arp.wav](Docs/audio/03-pocket-arp.wav) | 10.4 s | -16.9 dBFS |
-| 5 | Triangle Bass | [05-triangle-bass.wav](Docs/audio/05-triangle-bass.wav) | 8.3 s | -17.5 dBFS |
-| 7 | Saw Lead | [07-saw-lead.wav](Docs/audio/07-saw-lead.wav) | 8.4 s | -18.8 dBFS |
+| 1 | Square Lead | [01-square-lead.wav](Docs/audio/01-square-lead.wav) | 9.7 s | -11.7 dBFS |
+| 3 | Pocket Arp | [03-pocket-arp.wav](Docs/audio/03-pocket-arp.wav) | 10.4 s | -17.7 dBFS |
+| 5 | Triangle Bass | [05-triangle-bass.wav](Docs/audio/05-triangle-bass.wav) | 8.3 s | -17.6 dBFS |
+| 7 | Saw Lead | [07-saw-lead.wav](Docs/audio/07-saw-lead.wav) | 8.4 s | -19.1 dBFS |
 | 8 | Disk Organ | [08-disk-organ.wav](Docs/audio/08-disk-organ.wav) | 10.2 s | -7.9 dBFS |
-| 9 | Filter Bass | [09-filter-bass.wav](Docs/audio/09-filter-bass.wav) | 10.2 s | -19.4 dBFS |
-| 10 | Buzz Lead | [10-buzz-lead.wav](Docs/audio/10-buzz-lead.wav) | 9.9 s | -21.0 dBFS |
-| 12 | Metal Hits | [12-metal-hits.wav](Docs/audio/12-metal-hits.wav) | 10.5 s | -16.4 dBFS |
+| 9 | Filter Bass | [09-filter-bass.wav](Docs/audio/09-filter-bass.wav) | 10.2 s | -19.5 dBFS |
+| 10 | Buzz Lead | [10-buzz-lead.wav](Docs/audio/10-buzz-lead.wav) | 9.9 s | -21.4 dBFS |
+| 12 | Metal Hits | [12-metal-hits.wav](Docs/audio/12-metal-hits.wav) | 10.5 s | -15.1 dBFS |
 
 <!-- audio-demos-end -->
 
@@ -50,7 +50,7 @@ WAVs are rendered and committed by hand after a change that alters them.
 
 ## Version history
 
-### 1.1.1 — 2026-12-10 — Mono starts every note, and Double wins over Spread
+### 1.1.2 — 2026-12-10 — Mono starts every note, and Double wins over Spread
 
 - **Every Mono key-down starts the envelope again**, whether or not the
   key before it is still held, as a mono synth's retrigger does. A fast
@@ -64,6 +64,18 @@ WAVs are rendered and committed by hand after a change that alters them.
   Double on the engine ignores Spread and the handheld plays as with
   Sides Both. Without Double, Spread is unchanged. No factory preset uses
   the two together.
+
+### 1.1.1 — 2026-12-10 — flat steps, without a treble lift
+
+- **The steps are flat to the top of the band.** Every step was rendered
+  with a treble lift, +0.6, +1.7 and +2.6 dB at 10, 16 and 20 kHz at 48
+  kHz; the shared step buffer (ProtocodusDSP 0.29.0) now integrates its
+  band-limited impulse over each sample, so the steps are flat and their
+  aliases about 5 dB lower, at the same cost. The owner chose it by ear on
+  2026-12-10 ([decisions](Docs/decisions.md)). Bright parts lose that
+  sheen, and the level trims were written again so every part still sits
+  at the reference square's loudness. A step lands half a sample earlier;
+  the latency reported is unchanged.
 
 ### 1.1.0 — 2026-12-10 — a synced envelope, an octave's sweep, and glide on every Mono note
 
@@ -528,8 +540,9 @@ cycle's events and nothing else. Section numbers below are the manual's.
 
 A board's output is exactly a list of steps, each on a clock cycle. Each step
 adds a band-limited impulse (a Kaiser-windowed sinc, beta 10, 33 taps, 256
-phases, from ProtocodusDSP's step buffer) into a difference buffer in integer
-units, and integrating it gives the steps at the host's rate: no aliasing
+phases, from ProtocodusDSP's step buffer), integrated over each sample, into
+a difference buffer in integer units, and summing it gives the band-limited
+steps at the host's rate, flat with no treble tilt: no aliasing
 folds back below half the host rate, every phase sums to exactly one, so the
 level returns exactly after any number of steps, and the output is the same
 bits on every processor. The machine clock and the host rate meet in exact
@@ -576,7 +589,7 @@ register are jumped ahead exactly when it can be (`Chips/Lfsr.h`).
   apart, half of it either way, so the whole unit runs fast or slow: its
   pitch, its frames and its envelopes together, the period registers
   unchanged. A change of Double resets the units. With Double on, Sides
-  Spread is ignored (1.1.1): each set is folded to one side, which would
+  Spread is ignored (1.1.2): each set is folded to one side, which would
   sum Spread's two sides back together.
 - **CPU** on the development container (Release, GCC 13.3), six held keys
   on each preset at 48 kHz, measured on 0.2.3: 0.16 % of a core on average
@@ -641,7 +654,7 @@ machine blackbox.
   handheld pulses and noise step by `$08` zombie writes). On handheld CH1/CH2
   and noise, switching 15/7-bit LFSR width retriggers cleanly to prevent all-1s
   lock-up, and retriggering a silent `$08`-parked channel skips redundant `$08`
-  writes so DMG zombie mode cannot blip `0 -> 1` before trigger. From 1.1.1
+  writes so DMG zombie mode cannot blip `0 -> 1` before trigger. From 1.1.2
   every Mono key-down starts the envelope again, a held key under it or not,
   as a mono synth's retrigger does (ours: a fast trill overlaps its keys,
   and a decaying envelope left running fell silent), and so does a return
@@ -693,7 +706,7 @@ machine blackbox.
   shift 0, which never mutes the channel and leaves its period where the
   sweep put it). **Sides** Spread writes `NR51` so the handheld's first
   pulse plays on the left only and its second on the right only, the wave
-  and noise on both. From 1.1.1 Double wins: with Double on, Spread is
+  and noise on both. From 1.1.2 Double wins: with Double on, Spread is
   ignored (ours), since Double folds each set to one side, which would sum
   the two pulses back together 6 dB down.
 - **Voices.** One voice plays up to eight machines of one board
@@ -708,7 +721,7 @@ machine blackbox.
   plays a chord on its unlike voices (mGB's POLY channel plays the
   handheld's two pulses and wave so); the noise takes no part.
   **Mode** is Poly, Mono (one voice, every key-down starting the envelope
-  again from 1.1.1, every note gliding from the
+  again from 1.1.2, every note gliding from the
   last Mono note's pitch, held or not, by Glide; ours, from 1.1.0, as a
   mono synth's portamento does, and an unfinished glide goes on in the
   silence; the first note after a load, Reset or Panic starts on its own

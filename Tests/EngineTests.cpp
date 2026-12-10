@@ -325,12 +325,16 @@ void TestRates() {
         Check(std::fabs(Db(Rms(a.left, static_cast<std::size_t>(frames / 5), static_cast<std::size_t>(frames))) + 24.0) < 0.3,
               "the level moves with the rate at " + std::to_string(rate));
         // The note's first step, the DAC coming on at full, is half way up
-        // at the latency the engine reports.
+        // within a sample before the latency the engine reports: the step
+        // kernel's taps are its impulse integrated over each sample, so a
+        // step's midpoint is StepBuffer::kDelay - 1 + its sub-sample time
+        // after its sample, and the latency keeps kDelay, the whole sample
+        // at or after it.
         std::size_t first = 0;
         while (std::fabs(a.left[first]) <= 0.5 * 0.0631)
             ++first;
         const auto latency = static_cast<std::size_t>(e->LatencySamples());
-        Check(first == latency || first == latency + 1,
+        Check(first + 1 == latency || first == latency,
               "at " + std::to_string(rate) + " Hz the note starts at " + std::to_string(first) + ", not the latency " + std::to_string(latency));
     }
     // A rate no host runs at plays as 48 kHz.
@@ -626,7 +630,7 @@ void TestLegatoRange() {
             const Audio low = Play(*e, { On(0, 21) }, 48000); // A0 needs wave or triangle.
             const double hz = Measure(low.left, 27.5, 48000.0, 16000, 48000);
             Check(std::fabs(Cents(hz, 27.5)) < 5.0, which + ": downward legato landed at " + std::to_string(hz) + " Hz");
-            // From 1.1.1 the key-down starts the attack again (TestMonoRetrigger),
+            // From 1.1.2 the key-down starts the attack again (TestMonoRetrigger),
             // heard on the handheld's wave; the console's triangle has no
             // volume to climb (it is on or off), so A0 there is at once full.
             const double full = Rms(low.left, 36000, 48000);
@@ -2129,7 +2133,7 @@ void TestSweepOctave() {
     }
 }
 
-// 1.1.1: every Mono key-down starts the envelope again, held key under it
+// 1.1.2: every Mono key-down starts the envelope again, held key under it
 // or not (owner, 2026-12-10: "use retrigger mode i guess? since if we alter
 // the same pair of notes quickly, the envelope ends soon and instrument
 // becomes silent"). A two-key trill on a patch that decays to silence keeps
@@ -2183,7 +2187,7 @@ void TestMonoRetrigger() {
     }
 }
 
-// 1.1.1: Double wins over Spread. Double folds each set to one side, which
+// 1.1.2: Double wins over Spread. Double folds each set to one side, which
 // sums Spread's left and right pulses back together at half their level, so
 // with Double on, Spread is ignored and a chord on the handheld's pulses
 // plays as it does with Spread off.

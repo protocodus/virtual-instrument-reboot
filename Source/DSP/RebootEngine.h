@@ -104,9 +104,11 @@ public:
     // Writes `frames` stereo samples.
     void Process(float* left, float* right, int frames);
 
-    // The step buffer's kernel centre at the machines' rate, the
-    // decimator's stages, then the output stage's look-ahead: whole host
-    // samples at every factor (Tools/generate_halfband.py).
+    // The step buffer's kDelay at the machines' rate, the decimator's
+    // stages, then the output stage's look-ahead: whole host samples at
+    // every factor (Tools/generate_halfband.py). A step's midpoint lands
+    // kDelay - 1 + its sub-sample time after its sample, so kDelay is the
+    // whole sample at or after it.
     [[nodiscard]] int LatencySamples() const noexcept {
         return StepBuffer::kDelay / oversampling_ + StereoDecimator::DelayFor(oversampling_) + stage_.DelaySamples();
     }

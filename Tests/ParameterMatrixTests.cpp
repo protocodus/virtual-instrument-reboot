@@ -202,7 +202,7 @@ public:
             with({ { kDouble, 1 } });
             break;
         case kSides:
-            // Spread is heard only without Double (1.1.1): Double folds each
+            // Spread is heard only without Double (1.1.2): Double folds each
             // set to one side, which would sum Spread's sides back together,
             // so the engine ignores Spread while Double is on.
             with({ { kDouble, 0 } });
