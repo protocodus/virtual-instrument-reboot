@@ -3,6 +3,23 @@
 What was decided, by whom and on what grounds. A direction chosen by ear is
 recorded as chosen by ear; a measured one names its measure.
 
+## 2026-12-10 — 1.1.0: the envelope follows Sync
+
+**Owner direction** (2026-12-10, relayed by the project's coordinator):
+"when "sync" is checked, ensure envelope, vibrat, arp, glide are
+time-synced". Arp rate, Vibrato rate, Vibrato delay and Glide already were
+(0.8.0, 0.9.0, 0.11.0); the envelope was not, though Sync sits in the Rack
+panel's Envelope row.
+
+- **Attack, Decay and Release sync time** join at the end of the controls,
+  with Glide's times (Off, 1/64 to 1/1). Defaults Off, 1/4 and 1/8, the
+  note values nearest the ms defaults (0, 400 and 250 ms) at 120 BPM; no
+  factory preset turns Sync on, so the presets and demos are unchanged.
+- **Both envelope modes** take them, since both start from the same three
+  times: the Driver steps the volume over them, and Chip picks the envelope
+  unit's pace nearest them (PaceFor), so a synced time lands where an ms
+  time of the same length would, never on an envelope the chip lacks.
+
 ## 2026-12-10 — 1.0.1: a third machine, the computer's POKEY, before release
 
 **Owner direction** (2026-12-10): asked to raise the Rack panel and add one

@@ -64,13 +64,17 @@ enum Control : int {
     kSides,             // the handheld's sides: 0 every channel to both, 1 pulse 1 left and pulse 2 right
     kLoad,              // what the handheld's socket drives on Line: 0 a line input, 1 headphones of 32 Ohm
     // Added in 0.8.0, each at the value that plays as 0.7.0 did.
-    kSync,              // 1 Arp rate, Vibrato rate, (from 0.9.0) Glide and (from 0.11.0) Vibrato delay as note values at the song's tempo (SetTempo), on the driver's ticks nearest them
+    kSync,              // 1 Arp rate, Vibrato rate, (from 0.9.0) Glide, (from 0.11.0) Vibrato delay and (from 1.1.0) Attack, Decay and Release as note values at the song's tempo (SetTempo), on the driver's ticks nearest them
     kArpSync,           // Arp rate with Sync, a step of: 1/64, 1/32T, 1/32, 1/16T, 1/16, 1/8T, 1/8, 1/4
     kVibratoSync,       // Vibrato rate with Sync, a cycle of: 1/1, 1/2, 1/4, 1/4T, 1/8, 1/8T, 1/16, 1/16T
     // Added in 0.9.0; without Sync it changes nothing.
     kGlideSync,         // Glide with Sync, a time of: off, 1/64, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1
     // Added in 0.11.0; without Sync it changes nothing.
     kVibratoDelaySync,  // Vibrato delay with Sync, a time of: off, 1/64, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1
+    // Added in 1.1.0; without Sync it changes nothing.
+    kAttackSync,        // Attack with Sync, a time of: off, 1/64, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1
+    kDecaySync,         // Decay with Sync, the same times
+    kReleaseSync,       // Release with Sync, the same times
     kControlCount
 };
 
@@ -130,6 +134,11 @@ inline constexpr std::array<ControlInfo, kControlCount> kControlInfo { {
     { "vibrato_sync", "Vibrato sync rate", 0.0, 7.0, 5.0, 8, Curve::kStepped, "" },
     { "glide_sync", "Glide sync time", 0.0, 7.0, 2.0, 8, Curve::kStepped, "" },
     { "vibrato_delay_sync", "Vibrato delay sync time", 0.0, 7.0, 0.0, 8, Curve::kStepped, "" },
+    // Off, 1/4 and 1/8: at 120 BPM near Attack's, Decay's and Release's own
+    // defaults of 0, 400 and 250 ms.
+    { "attack_sync", "Attack sync time", 0.0, 7.0, 0.0, 8, Curve::kStepped, "" },
+    { "decay_sync", "Decay sync time", 0.0, 7.0, 5.0, 8, Curve::kStepped, "" },
+    { "release_sync", "Release sync time", 0.0, 7.0, 4.0, 8, Curve::kStepped, "" },
 } };
 
 // The value of control `index` at normalised position n (clamped to 0..1).

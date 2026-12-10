@@ -1053,6 +1053,51 @@ void TestSync() {
         const std::vector<float> a = vibrato(ms), b = vibrato(note), n = vibrato(none), o = vibrato(off);
         Check(a == b && n == o && a != n, "sync: a vibrato delay of 1/8 at 120 BPM is not 250 ms, or Off waits");
     }
+    // Attack, Decay and Release with Sync (1.1.0): at 120 BPM a 1/16 is
+    // 125 ms, a 1/8 250 ms and a 1/4 500 ms, in Driver and Chip alike; Off
+    // is no time (checked on the decay: the Console's envelope unit only
+    // falls, so in Chip its attack is not heard); and a new tempo reaches a
+    // held note's decay.
+    for (int envelope = 0; envelope < 2; ++envelope) {
+        Controls ms = Plain(1);
+        ms[kEnvelope] = envelope;
+        ms[kAttack] = 125;
+        ms[kDecay] = 500;
+        ms[kSustain] = 4;
+        ms[kRelease] = 250;
+        Controls note = ms, none = ms;
+        note[kSync] = 1;
+        note[kAttackSync] = 3;    // 1/16
+        note[kDecaySync] = 5;     // 1/4
+        note[kReleaseSync] = 4;   // 1/8
+        none[kDecay] = 0;
+        Controls off = note;
+        off[kDecaySync] = 0;
+        const auto play = [](const Controls& k) {
+            const auto e = Fresh(k);
+            return Play(*e, { On(0, 60), Off(36000, 60) }, 60000).left;
+        };
+        const std::vector<float> a = play(ms), b = play(note), n = play(none), o = play(off);
+        Check(a == b && n == o && a != n, "sync: the envelope's 1/16, 1/4 and 1/8 at 120 BPM are not 125, 500 and "
+              "250 ms, or an Off decay falls slowly, with Envelope " + std::to_string(envelope));
+    }
+    {
+        Controls k = Plain(1);
+        k[kSync] = 1;
+        k[kSustain] = 0;
+        k[kDecaySync] = 7;   // 1/1: 2 s at 120 BPM, 1 s at 240
+        const auto slow = Fresh(k), fast = Fresh(k);
+        const std::vector<float> a = Play(*slow, { On(0, 60) }, 24000).left;
+        fast->SetTempo(240.0);
+        const std::vector<float> b = Play(*fast, { On(0, 60) }, 24000).left;
+        Check(a != b, "sync: a new tempo does not reach the decay");
+        const auto held = Fresh(k);
+        Play(*held, { On(0, 60) }, 4800);
+        held->SetTempo(240.0);
+        const std::vector<float> h = Play(*held, {}, 19200).left;
+        const std::vector<float> tail(a.begin() + 4800, a.end());
+        Check(h != tail, "sync: a new tempo does not reach a held note's decay");
+    }
     // At a tempo whose 16th is a whole number of frames (7 at 127.99 BPM),
     // every step is that number; at half the tempo, twice the length.
     {

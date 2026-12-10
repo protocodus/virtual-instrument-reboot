@@ -264,6 +264,7 @@ private:
     static constexpr int kSongBits = 32;
     bool sync_ = false;
     int arpSync_ = 4, vibratoSync_ = 5, glideSync_ = 2, vibratoDelaySync_ = 0;
+    int attackSync_ = 0, decaySync_ = 5, releaseSync_ = 4;
     double tempo_ = 120.0;
     double song_ = -1.0;                // the song's position in beats, negative while it is stopped
     std::int64_t arpDue_ = 0, arpStep_ = 0, halfTick_ = 0;

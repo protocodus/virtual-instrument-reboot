@@ -249,6 +249,19 @@ public:
             rule.reach = Reach::NewNotes;
             rule.reason = "the delay counts from each note's start, so held notes are past it";
             break;
+        case kAttackSync:
+            with({ { kSync, 1 } });
+            rule.reach = Reach::NewNotes;
+            rule.reason = "the attack climbs from each note's start, so held notes are at their peak";
+            break;
+        case kDecaySync:
+            with({ { kSync, 1 }, { kSustain, 5 } });
+            rule.reach = Reach::NewNotes;
+            rule.reason = "the decay falls from each note's peak, which held notes have passed";
+            break;
+        case kReleaseSync:
+            with({ { kSync, 1 } });
+            break;
         default:
             break;
         }

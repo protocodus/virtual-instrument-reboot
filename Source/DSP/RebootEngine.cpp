@@ -23,6 +23,8 @@ constexpr double kArpBeats[8] = { 1.0 / 16.0, 1.0 / 12.0, 1.0 / 8.0, 1.0 / 6.0, 
 constexpr double kVibratoBeats[8] = { 4.0, 2.0, 1.0, 2.0 / 3.0, 1.0 / 2.0, 1.0 / 3.0, 1.0 / 4.0, 1.0 / 6.0 };
 constexpr double kGlideBeats[8] = { 0.0, 1.0 / 16.0, 1.0 / 8.0, 1.0 / 4.0, 1.0 / 2.0, 1.0, 2.0, 4.0 };
 constexpr double kVibratoDelayBeats[8] = { 0.0, 1.0 / 16.0, 1.0 / 8.0, 1.0 / 4.0, 1.0 / 2.0, 1.0, 2.0, 4.0 };
+// Attack, Decay and Release with Sync (1.1.0), in beats: Glide's times.
+constexpr double kEnvelopeBeats[8] = { 0.0, 1.0 / 16.0, 1.0 / 8.0, 1.0 / 4.0, 1.0 / 2.0, 1.0, 2.0, 4.0 };
 
 // The pace code whose step is nearest `cycles`, within the unit's.
 int PaceFor(double cycles, const EnvelopeUnit& unit) noexcept {
@@ -102,6 +104,9 @@ void Engine::Apply(bool forceReset) {
     vibratoSync_ = dsp::math::Clamp(Round(c[kVibratoSync]), 0, 7);
     glideSync_ = dsp::math::Clamp(Round(c[kGlideSync]), 0, 7);
     vibratoDelaySync_ = dsp::math::Clamp(Round(c[kVibratoDelaySync]), 0, 7);
+    attackSync_ = dsp::math::Clamp(Round(c[kAttackSync]), 0, 7);
+    decaySync_ = dsp::math::Clamp(Round(c[kDecaySync]), 0, 7);
+    releaseSync_ = dsp::math::Clamp(Round(c[kReleaseSync]), 0, 7);
     for (Machine& m : machines_)
         m.SetHeadphones(c[kLoad] >= 0.5);
     if (arpOrder_ != oldOrder)
@@ -176,16 +181,21 @@ void Engine::Apply(bool forceReset) {
 }
 
 // The driver holds its times in ticks. With Sync, Arp rate, Vibrato rate,
-// Vibrato delay and Glide are note values at the song's tempo: the
-// arpeggio's steps are due on the song's time (ArpDue), the vibrato moves
-// as far a tick as its cycle at that tempo asks, and the delay and the
-// glide take the ticks nearest their note values.
+// Vibrato delay, Glide and (1.1.0) Attack, Decay and Release are note
+// values at the song's tempo: the arpeggio's steps are due on the song's
+// time (ArpDue), the vibrato moves as far a tick as its cycle at that tempo
+// asks, and the delay and the glide take the ticks nearest their note
+// values. The envelope's times stay fractional ticks, as its ms do: the
+// Driver steps by them, and Chip takes the envelope unit's pace nearest
+// them (PaceFor), so a synced envelope lands where an ms one of that
+// length would. SetTempo calls this, so a new tempo reaches held notes.
 void Engine::Times() {
     const Controls& c = controls_;
     const double tickHz = frameHz_;
-    attack_ = c[kAttack] / 1000.0 * tickHz;
-    decay_ = c[kDecay] / 1000.0 * tickHz;
-    release_ = c[kRelease] / 1000.0 * tickHz;
+    const double beat = 60.0 / tempo_;
+    attack_ = (sync_ ? kEnvelopeBeats[attackSync_] * beat : c[kAttack] / 1000.0) * tickHz;
+    decay_ = (sync_ ? kEnvelopeBeats[decaySync_] * beat : c[kDecay] / 1000.0) * tickHz;
+    release_ = (sync_ ? kEnvelopeBeats[releaseSync_] * beat : c[kRelease] / 1000.0) * tickHz;
     vibratoStep_ = (sync_ ? tempo_ / 60.0 / kVibratoBeats[vibratoSync_] : c[kVibratoRate]) / tickHz;
     vibratoDelay_ = Round((sync_ ? kVibratoDelayBeats[vibratoDelaySync_] * 60.0 / tempo_ : c[kVibratoDelay] / 1000.0) * tickHz);
     glideFrames_ = Round((sync_ ? kGlideBeats[glideSync_] * 60.0 / tempo_ : c[kGlide] / 1000.0) * tickHz);

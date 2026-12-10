@@ -50,6 +50,17 @@ WAVs are rendered and committed by hand after a change that alters them.
 
 ## Version history
 
+### 1.1.0 — 2026-12-10 — a synced envelope
+
+- **With Sync, the envelope keeps time too.** Three controls join at the
+  end, each changing nothing without Sync: Attack, Decay and Release sync
+  time, Off or 1/64 to 1/1 at the song's tempo, the times Glide sync time
+  offers. Off, 1/4 and 1/8 by default, near the ms defaults at 120 BPM. In
+  Driver the driver steps the envelope over that many ticks; in Chip the
+  envelope unit takes the pace nearest it, as it does for a time in ms. A
+  new tempo reaches held notes. Without Sync, and in every factory preset,
+  the sound is unchanged.
+
 ### 1.0.2 — 2026-12-10 — a lighter Filter note-on
 
 - **The Filter's note-on is about four times cheaper.** Finding the two
@@ -569,8 +580,9 @@ machine blackbox.
   to 8 times, was retired in 0.11.0). A note's own start and end land
   on its sample, and CH3's `NR32` timer ISR fires at its exact master
   cycle between ticks.
-- **Sync.** With Sync the arpeggio's step, the vibrato's cycle and delay
-  and a glide's time are note values at the song's tempo, which the host passes in (`Engine::SetTempo`,
+- **Sync.** With Sync the arpeggio's step, the vibrato's cycle and delay,
+  a glide's time and (1.1.0) the envelope's Attack, Decay and Release are
+  note values at the song's tempo, which the host passes in (`Engine::SetTempo`,
   120 BPM until it does). The driver still ticks on its frames. A step is
   due a note value after the last, counted in time from the arpeggio's first
   key; while the song plays (`Engine::SetSongPosition`), that key's step
@@ -584,7 +596,9 @@ machine blackbox.
   59.7 at 15). The vibrato moves each tick by the share of its cycle that a
   tick is at the tempo, and a vibrato delay or a glide takes the whole
   number of ticks nearest its note value (Off: the vibrato starts, or the
-  note slides, at once). A new tempo or note value keeps the
+  note slides, at once). The envelope's synced times are fractional ticks,
+  as its ms are: the Driver steps by them and Chip takes its unit's pace
+  nearest them (Off: no time). A new tempo or note value keeps the
   next step's place in its step. Ours.
 - **Envelopes** are times: Attack from silence to full, Decay from full
   down to Sustain, Release from where the key leaves the note down to
@@ -675,7 +689,7 @@ machine blackbox.
 | Boards | 1 to 8 | the machines played at once |
 | Part, Shape | per board | the channels the voice plays, and their duty, wave or noise mode |
 | Level, Sustain | 0 to 15 | the chip's volume steps, and the held share of them |
-| Attack, Decay, Release | 0 to 5000 ms | the envelope's times |
+| Attack, Decay, Release | 0 to 5000 ms | the envelope's times, without Sync |
 | Transpose, Fine, Mod | ±24 semitones, ±50 cents, 0 to 63 | pitch, and the disk unit's modulation depth |
 | Mode | Poly, Mono, Arp | how keys take voices |
 | Arp rate | 1 to 8 frames | frames an arpeggio step holds, without Sync |
@@ -692,11 +706,12 @@ machine blackbox.
 | Sweep, Sweep pace | -7 to 7; 1 to 8 | the pulses' pitch sweep from each note's start (+ up, − down, a step's size 8 minus the shift), and its steps apart |
 | Sides | Both, Spread | the handheld's channels on both sides, or its first pulse left and its second right |
 | Load | Line input, Headphones | what the handheld's socket drives on Line |
-| Sync | Off, On | Arp rate, Vibrato rate, Vibrato delay and Glide as note values at the song's tempo, on the driver's nearest ticks |
+| Sync | Off, On | Arp rate, Vibrato rate, Vibrato delay, Glide, Attack, Decay and Release as note values at the song's tempo, on the driver's ticks |
 | Arp sync rate | 1/64, 1/32T, 1/32, 1/16T, 1/16, 1/8T, 1/8, 1/4 | an arpeggio step, with Sync |
 | Vibrato sync rate | 1/1, 1/2, 1/4, 1/4T, 1/8, 1/8T, 1/16, 1/16T | a vibrato cycle, with Sync |
 | Glide sync time | Off, 1/64, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1 | a glide, with Sync |
 | Vibrato delay sync time | Off, 1/64, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1 | the vibrato's delay, with Sync |
+| Attack, Decay, Release sync time | Off, 1/64, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1 | the envelope's times, with Sync (Off, 1/4 and 1/8 by default) |
 | Oversampling | 1x, 2x, 4x, 8x | setup, not a control: the machines' rate over the host's (`Engine::Prepare`) |
 
 The control ids, ranges and defaults are `Source/DSP/RebootControls.h`, which
