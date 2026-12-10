@@ -36,7 +36,7 @@ struck as a kit.
 | 5 | Triangle Bass | [05-triangle-bass.wav](Docs/audio/05-triangle-bass.wav) | 8.3 s | -17.5 dBFS |
 | 7 | Saw Lead | [07-saw-lead.wav](Docs/audio/07-saw-lead.wav) | 8.4 s | -18.8 dBFS |
 | 8 | Disk Organ | [08-disk-organ.wav](Docs/audio/08-disk-organ.wav) | 10.2 s | -7.9 dBFS |
-| 9 | Filter Bass | [09-filter-bass.wav](Docs/audio/09-filter-bass.wav) | 10.2 s | -19.3 dBFS |
+| 9 | Filter Bass | [09-filter-bass.wav](Docs/audio/09-filter-bass.wav) | 10.2 s | -19.4 dBFS |
 | 10 | Buzz Lead | [10-buzz-lead.wav](Docs/audio/10-buzz-lead.wav) | 9.9 s | -21.0 dBFS |
 | 12 | Metal Hits | [12-metal-hits.wav](Docs/audio/12-metal-hits.wav) | 10.5 s | -16.4 dBFS |
 
