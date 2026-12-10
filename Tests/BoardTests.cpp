@@ -547,9 +547,15 @@ void TestMonitorPathSwitch(Machine& m) {
 } // namespace
 
 // The two kernels, measured from their coefficients. The step
-// kernel's 257 phases together sample its impulse every 1/256 of a sample,
-// so their sum of tones is its response at any frequency; the halfband's
-// taps are its response at its input rate.
+// kernel's 257 phases together sample its taps' shape every 1/256 of a
+// sample, so their sum of tones is its response at any frequency; the
+// halfband's taps are its response at its input rate. Each tap is the
+// band-limited impulse integrated over one sample, a box of sinc(f), and
+// the buffer's running sum turns that box back into the band-limited step:
+// against an ideal step the rendered one is the taps' response over
+// sinc(f), which is what must be flat. An alias and the tone it lands on
+// pass the same running sum, so the taps' own response above the band is
+// what each step's aliases keep.
 void TestKernels() {
     // The library publishes the step kernel only as this table, which
     // StepBuffer reads; the test measures the very taps the renderer uses.
@@ -575,10 +581,12 @@ void TestKernels() {
         }
         Check(sum == (std::int64_t { 1 } << StepBuffer::kUnitBits), "step kernel phase " + std::to_string(p) + " does not sum to 1");
     }
-    // Flat to 0.4 of the rate, at least 99 dB down from 0.6 to 4 times it.
+    // The step flat to 0.4 of the rate, the taps at least 99 dB down from
+    // 0.6 to 4 times it.
     for (int i = 0; i <= 80; ++i) {
-        const double f = 0.4 * i / 80.0;
-        Check(std::fabs(stepResponse(f)) < 0.001, "step kernel at " + std::to_string(f) + " of the rate: " + std::to_string(stepResponse(f)) + " dB");
+        const double f = 0.4 * i / 80.0, x = 3.141592653589793 * f;
+        const double db = stepResponse(f) - 20.0 * std::log10(i == 0 ? 1.0 : std::sin(x) / x);
+        Check(std::fabs(db) < 0.001, "step at " + std::to_string(f) + " of the rate: " + std::to_string(db) + " dB");
     }
     for (int i = 0; i <= 680; ++i) {
         const double f = 0.6 + 3.4 * i / 680.0;

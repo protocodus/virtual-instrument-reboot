@@ -3,6 +3,35 @@
 What was decided, by whom and on what grounds. A direction chosen by ear is
 recorded as chosen by ear; a measured one names its measure.
 
+## 2026-12-10 — 1.1.1: the step table integrated over each sample (by ear)
+
+Every step a board makes reaches the host through the shared library's
+step buffer (`FixedPointSincStepBuffer`), which adds a table of taps for
+the step and sums them. Its table held the band-limited impulse's point
+samples, and summing point samples is not the continuous integral: the
+steps carried a 1/sinc(f/fs) treble lift, +0.63, +1.65 and +2.63 dB at 10,
+16 and 20 kHz at 48 kHz and 1x, which nothing asked for. Removing it is
+audible on bright parts, and whether that is an improvement was put to the
+ear: a set in `dsp-audit-2026-12-10/listening/reboot-step-buffer/` in the
+project's files, Square Lead's committed demo at 48 kHz, 1x, block 256,
+matched on whole-file RMS (B trimmed +0.033 dB).
+
+| Letter | The step table | Chosen |
+| --- | --- | --- |
+| A (1.0.2, library 0.26.0) | the windowed sinc's point samples, summed: the treble lift above, worst alias under 20 kHz -79.9 dBc (a square, f0 2 to 9.5 kHz) | |
+| B | the same windowed sinc (Kaiser beta 10, 33 taps, 256 phases, rows summing to exactly one) integrated over each sample: flat (0.00 dB at 10 and 16 kHz, -0.01 at 20), worst alias -85.1 dBc, a step half a sample earlier, the same cost | **B**, the owner's choice (2026-12-10) |
+
+Licensed by that choice: the library's integrated table (ProtocodusDSP
+0.29.0, its generator `Tools/generate_blep_table.py` and its check
+`ProtocodusDSP.BlepTable`) and Reboot's pin on it, the level trims written
+again for it (`RebootLevels --write`: 409 of the 498 parts and shapes
+moved by 0.05 dB or more, at most 2.71 dB, each trim raised, since
+losing the lift left the parts quieter), and `Reboot.Boards` measuring the
+rendered step's passband rather than the taps'. The flatness is a
+measurement; that it is the better sound is the owner's ear. The reported
+latency stays at the step buffer's 16 samples at 1x, the whole sample at
+or after a step's midpoint, which the Rack device reports too.
+
 ## 2026-12-10 — 1.1.0: Mono glides from the last note, always
 
 **Owner direction** (2026-12-10, relayed by the project's coordinator):

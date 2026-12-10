@@ -50,6 +50,18 @@ WAVs are rendered and committed by hand after a change that alters them.
 
 ## Version history
 
+### 1.1.1 — 2026-12-10 — flat steps, without a treble lift
+
+- **The steps are flat to the top of the band.** Every step was rendered
+  with a treble lift, +0.6, +1.7 and +2.6 dB at 10, 16 and 20 kHz at 48
+  kHz; the shared step buffer (ProtocodusDSP 0.29.0) now integrates its
+  band-limited impulse over each sample, so the steps are flat and their
+  aliases about 5 dB lower, at the same cost. The owner chose it by ear on
+  2026-12-10 ([decisions](Docs/decisions.md)). Bright parts lose that
+  sheen, and the level trims were written again so every part still sits
+  at the reference square's loudness. A step lands half a sample earlier;
+  the latency reported is unchanged.
+
 ### 1.1.0 — 2026-12-10 — a synced envelope, an octave's sweep, and glide on every Mono note
 
 - **With Sync, the envelope keeps time too.** Three controls join at the
@@ -513,8 +525,9 @@ cycle's events and nothing else. Section numbers below are the manual's.
 
 A board's output is exactly a list of steps, each on a clock cycle. Each step
 adds a band-limited impulse (a Kaiser-windowed sinc, beta 10, 33 taps, 256
-phases, from ProtocodusDSP's step buffer) into a difference buffer in integer
-units, and integrating it gives the steps at the host's rate: no aliasing
+phases, from ProtocodusDSP's step buffer), integrated over each sample, into
+a difference buffer in integer units, and summing it gives the band-limited
+steps at the host's rate, flat with no treble tilt: no aliasing
 folds back below half the host rate, every phase sums to exactly one, so the
 level returns exactly after any number of steps, and the output is the same
 bits on every processor. The machine clock and the host rate meet in exact

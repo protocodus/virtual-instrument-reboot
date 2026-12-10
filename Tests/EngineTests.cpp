@@ -325,12 +325,16 @@ void TestRates() {
         Check(std::fabs(Db(Rms(a.left, static_cast<std::size_t>(frames / 5), static_cast<std::size_t>(frames))) + 24.0) < 0.3,
               "the level moves with the rate at " + std::to_string(rate));
         // The note's first step, the DAC coming on at full, is half way up
-        // at the latency the engine reports.
+        // within a sample before the latency the engine reports: the step
+        // kernel's taps are its impulse integrated over each sample, so a
+        // step's midpoint is StepBuffer::kDelay - 1 + its sub-sample time
+        // after its sample, and the latency keeps kDelay, the whole sample
+        // at or after it.
         std::size_t first = 0;
         while (std::fabs(a.left[first]) <= 0.5 * 0.0631)
             ++first;
         const auto latency = static_cast<std::size_t>(e->LatencySamples());
-        Check(first == latency || first == latency + 1,
+        Check(first + 1 == latency || first == latency,
               "at " + std::to_string(rate) + " Hz the note starts at " + std::to_string(first) + ", not the latency " + std::to_string(latency));
     }
     // A rate no host runs at plays as 48 kHz.
