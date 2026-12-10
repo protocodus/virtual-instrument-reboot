@@ -26,6 +26,11 @@ that uses it.
   and MAME's `ay8910.cpp` (BSD-3-Clause) for the rules they state about the
   counters, the noise and the envelope (`Source/DSP/Chips/Ay8910.h`, the
   5B's core). None of their code is copied.
+- The Altirra Hardware Reference Manual (Avery Lee, 2026-01-02 edition):
+  chapter 5, POKEY, and Appendix E's model of its analog output
+  (`Source/DSP/Chips/Pokey.h`, `Source/DSP/Boards/Computer.h`). MAME's
+  `pokey.cpp` (BSD-3-Clause) was read for the order of a cycle's events
+  and the polarity of the 5-bit counter's mask; none of its code is copied.
 - Brad Smith's nes-audio-tests (freely redistributable) and its results in
   the NESdev forum (threads t=17741 and t=24288): the 5B's level against
   the APU and the APU's DAC curves.
@@ -40,7 +45,7 @@ exercises those waveforms through Reboot's public register interface.
 No emulator implementation was incorporated.
 
 No ROM image, game music data or recording is part of this repository.
-Game Boy, NES and Famicom are trademarks of their owners, named only to
+Game Boy, NES, Famicom and Atari are trademarks of their owners, named only to
 identify the hardware emulated.
 
 The licensed Reason Jukebox SDK is not part of this repository.

@@ -251,7 +251,8 @@ void TestPresets() {
 // offer is one sound.
 void TestSounds() {
     constexpr Voice kVoices[] = { Voice::Pulse, Voice::Wave, Voice::Noise, Voice::Pulse, Voice::Triangle, Voice::Noise,
-                                  Voice::Pulse, Voice::Saw, Voice::Pulse, Voice::Wave, Voice::ModWave, Voice::Tone };
+                                  Voice::Pulse, Voice::Saw, Voice::Pulse, Voice::Wave, Voice::ModWave, Voice::Tone,
+                                  Voice::Distortion, Voice::HighPass, Voice::Noise };
     static_assert(sizeof(kVoices) / sizeof(kVoices[0]) == kSounds.size(), "a voice a sound");
     Check(kCartridgeRevision == Console::kFamicom, "sounds: the cartridge revision is not the slotted Console");
     for (int i = 0; i < static_cast<int>(kSounds.size()); ++i) {
@@ -273,8 +274,8 @@ void TestSounds() {
     Check(SoundOf(low) == 0 && SoundOf(high) == static_cast<int>(kSounds.size()) - 1, "sounds: out of range not clamped");
     // Every part: the boards' own without a cartridge, each cartridge's own.
     int parts = 0;
-    for (int board = 0; board < 2; ++board)
-        for (int expansion = 0; expansion < (board ? Console::kCartridges : 1); ++expansion) {
+    for (int board = 0; board < static_cast<int>(BoardKind::Count); ++board)
+        for (int expansion = 0; expansion < (board == 1 ? Console::kCartridges : 1); ++expansion) {
             Controls c;
             c[kBoard] = board;
             c[kRevision] = kCartridgeRevision;

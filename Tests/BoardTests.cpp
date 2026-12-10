@@ -34,6 +34,10 @@ void Check(bool ok, const std::string& what) {
 constexpr int kRate = 48000;
 constexpr double kNtscCpu = 236250000.0 / 11.0 / 12.0;    // NESdev, Cycle reference chart
 constexpr double kPalCpu = 26601712.5 / 16.0;
+// Altirra Hardware Reference Manual, 2.2 Clocks: 14.31818 MHz / 8 and
+// 14.18757 MHz / 8.
+constexpr double kAtariNtsc = 14318181.818181818 / 8.0;
+constexpr double kAtariPal = 3546895.0 / 2.0;    // the core's exact rational, 14.18758 MHz / 8
 
 double KeyHz(int key) { return 440.0 * std::pow(2.0, (key - 69) / 12.0); }
 double Cents(double a, double b) { return 1200.0 * std::log2(a / b); }
@@ -55,18 +59,31 @@ const std::vector<Setup>& Setups() {
         { "console n163 x8", { BoardKind::Console, 1, Console::kN163, 8, 0 } },
         { "console fds", { BoardKind::Console, 1, Console::kFds, 4, 0 } },
         { "console 5b", { BoardKind::Console, 1, Console::k5B, 4, 0 } },
+        { "computer", { BoardKind::Computer, Computer::kNtsc, 0, 4, 0 } },
+        { "computer pal", { BoardKind::Computer, Computer::kPal, 0, 4, 0 } },
     };
     return list;
 }
 
 // The frequency a period plays, from the documents (each board's PeriodFor
 // cites the same formulas; these are written out again on purpose).
-double Expected(const MachineSettings& s, Voice voice, std::int64_t p) {
+double Expected(const MachineSettings& s, Voice voice, std::int64_t p, int shape) {
     const double period = static_cast<double>(p);
     switch (s.board) {
     case BoardKind::Handheld:
         // Pan Docs: 131072 / (2048 - x), the wave channel 65536 / (2048 - x).
         return (voice == Voice::Wave ? 65536.0 : 131072.0) / period;
+    case BoardKind::Computer: {
+        // Altirra 5.3: a joined pair pulses every N + 7 cycles. The Filter
+        // beats two pairs (5.6): their pulse rates' difference. A Tone's
+        // pulses per cycle: 2 for the square, 15 for the 4-bit pattern, 62
+        // for the square the 5-bit pattern masks (15 toggles in 31).
+        const double cpu = s.revision == Computer::kPal ? kAtariPal : kAtariNtsc;
+        if (voice == Voice::HighPass)
+            return cpu / static_cast<double>((p >> 16) + 7) - cpu / static_cast<double>((p & 0xFFFF) + 7);
+        const double pulses[3] = { 2.0, 15.0, 62.0 };
+        return cpu / (pulses[shape] * (period + 7.0));
+    }
     default: {
         const double cpu = s.revision == Console::kPal ? kPalCpu : kNtscCpu;
         switch (voice) {
@@ -182,22 +199,46 @@ void TestPitch(Machine& m) {
                         continue;
                     const std::string what = std::string(setup.name) + " channel " + std::to_string(part.first) + " shape "
                                              + std::to_string(shape) + " key " + std::to_string(key);
-                    const double f = Expected(setup.settings, part.voice, period);
+                    const double f = Expected(setup.settings, part.voice, period, shape);
                     // The period is the nearest whole one in pitch. On FDS and
                     // Namco 163 above single-cycle 12-bit/18-bit ceilings, the
                     // driver folds multiple cycles per table, so valid encoded
                     // periods step by 2 or 4.
+                    if (part.voice == Voice::HighPass) {
+                        // A beat that repeats exactly (Driver/ComputerDriver.h,
+                        // BeatFor) lies on a grid of clock / (a (a - 1) k)
+                        // that thins out up high: within 2 cents of every key
+                        // to C5, 3 to C6 and 7 to C7 on both clocks.
+                        const double bound = key <= 72 ? 2.0 : key <= 84 ? 3.0 : 7.0;
+                        Check(key > 96 || std::fabs(Cents(f, hz)) <= bound,
+                              what + ": the beat is " + std::to_string(Cents(f, hz)) + " cents out");
+                    } else {
                     std::int64_t step = 1;
                     if (part.voice == Voice::ModWave)
                         step = period > 2 * 0xFFF ? 4 : period > 0xFFF ? 2 : 1;
                     else if (setup.settings.board == BoardKind::Console && setup.settings.expansion == Console::kN163
                              && part.voice == Voice::Wave)
                         step = period > 2 * 0x3FFFF ? 4 : period > 0x3FFFF ? 2 : 1;
-                    const double up = Expected(setup.settings, part.voice, period + step);
-                    const double down = Expected(setup.settings, part.voice, period - step);
+                    // A Tone on a pattern takes only periods that share no
+                    // factor with it, so every pattern step is heard.
+                    const auto coprime = [&](std::int64_t q) {
+                        const std::int64_t pattern = shape == 1 ? 15 : shape == 2 ? 31 : 1;
+                        std::int64_t a = q + 7, b = pattern;
+                        while (b != 0)
+                            a %= b, std::swap(a, b);
+                        return part.voice != Voice::Distortion || a == 1;
+                    };
+                    std::int64_t upPeriod = period + step, downPeriod = period - step;
+                    while (!coprime(upPeriod))
+                        upPeriod += step;
+                    while (!coprime(downPeriod))
+                        downPeriod -= step;
+                    const double up = Expected(setup.settings, part.voice, upPeriod, shape);
+                    const double down = Expected(setup.settings, part.voice, downPeriod, shape);
                     Check(std::fabs(Cents(f, hz)) <= std::fabs(Cents(up, hz)) + 1.0e-9
                               && std::fabs(Cents(f, hz)) <= std::fabs(Cents(down, hz)) + 1.0e-9,
                           what + ": the period is not the nearest");
+                    }
                     if (key % 12 != 9 || f < 25.0 || f > 9000.0)
                         continue;
                     ++measured;
@@ -210,7 +251,7 @@ void TestPitch(Machine& m) {
                     const Render r = Play(m, setup.settings, part.first, note, seconds, Path::Pin);
                     const double got = Measure(r.left, f, kRate, 0.3);
                     Check(got > 0.0 && std::fabs(Cents(got, f)) < 0.5,
-                          what + ": plays " + std::to_string(got) + " Hz, the documents give " + std::to_string(f));
+                          what + ": plays " + std::to_string(got) + " Hz, the documents give " + std::to_string(f) + " for period " + std::to_string(period));
                 }
                 Check(measured >= 3, std::string(setup.name) + " channel " + std::to_string(part.first)
                                          + ": too few notes measured (" + std::to_string(measured) + ")");
@@ -244,7 +285,7 @@ void TestRanges(Machine& m) {
 ChannelSettings Note(Machine& m, int channel, Voice voice, double hz, int shape, int volume = 15) {
     ChannelSettings n;
     n.voice = voice;
-    Check(m.PeriodFor(channel, voice, hz, shape, n.period), "a level note out of reach");
+    Check(m.PeriodFor(channel, voice, hz, shape, n.period), "a note out of reach: voice " + std::to_string(static_cast<int>(voice)) + " at " + std::to_string(hz) + " Hz, shape " + std::to_string(shape));
     n.volume = m.QuantizeVolume(channel, voice, static_cast<double>(volume) / 15.0);
     n.shape = shape;
     return n;
@@ -376,6 +417,29 @@ void TestLevels(Machine& m) {
         const Render r = Play(m, handheld, 1, Note(m, 1, Voice::Pulse, 523.0, 1), 0.5, Path::Pin);
         Check(r.left == r.right, "the handheld's sides differ");
     }
+
+    // The computer's DAC (Altirra, Appendix E): a channel at volume v
+    // drops the sum of its bits' 0.12, 0.26, 0.56 and 1.12 V, out of 8.24
+    // for all four channels at 15, then saturates: 2.171 x up to x = 0.14,
+    // then 2.171 (0.14 + (1 - e^(-2.85 (x - 0.14))) / 2.85). A square
+    // between 0 and that level reads half of it as RMS on the Pin jack.
+    {
+        const MachineSettings computer { BoardKind::Computer, Computer::kNtsc, 0, 4, 0 };
+        const auto dac = [](int volume) {
+            const double bits[4] = { 0.12, 0.26, 0.56, 1.12 };
+            double v = 0.0;
+            for (int b = 0; b < 4; ++b)
+                v += (volume >> b) & 1 ? bits[b] : 0.0;
+            const double x = v / 8.24;
+            return x <= 0.14 ? 2.171 * x : 2.171 * (0.14 + (1.0 - std::exp(-2.85 * (x - 0.14))) / 2.85);
+        };
+        for (int volume : { 15, 8, 3 }) {
+            const double got = level(computer, 0, Voice::Distortion, 440.0, 0, volume);
+            Check(std::fabs(Db(got / (dac(volume) / 2.0))) < 0.05,
+                  "computer square at volume " + std::to_string(volume) + ": " + std::to_string(got) + " RMS, the DAC gives "
+                      + std::to_string(dac(volume) / 2.0));
+        }
+    }
 }
 
 // Every noise part sounds, and its periodic or short mode too.
@@ -418,7 +482,7 @@ void TestStopAndRates(Machine& m) {
             late = std::fmax(late, std::fabs(tail[i]));
         Check(late < 1.0e-3, std::string(setup.name) + ": still sounding half a second after Stop (" + std::to_string(late) + ")");
 
-        const double f = Expected(setup.settings, part.voice, n.period);
+        const double f = Expected(setup.settings, part.voice, n.period, 1);
         for (int rate : { 44100, 96000, 192000 }) {
             m.Prepare(rate);
             m.Reset(setup.settings);
@@ -463,7 +527,7 @@ void TestMonitorPathSwitch(Machine& m) {
             const auto capture = [&](Path initial) {
                 m.Prepare(kRate);
                 m.Reset(setup.settings);
-                m.Start(0, Note(m, 0, Voice::Pulse, 130.81, 0));
+                m.Start(0, Note(m, 0, m.PartOf(0).voice, 130.81, 0));
                 m.SetBias(127);
                 for (int block = 0; block < 64; ++block) {
                     float left[256] {}, right[256] {};
@@ -849,9 +913,11 @@ void TestDiskMasterWrites() {
 // sixteen share a crystal, and a crystal's pull moves a held note by its
 // ratio, the period unchanged.
 void TestUnits() {
-    for (BoardKind kind : { BoardKind::Handheld, BoardKind::Console }) {
-        const char* name = kind == BoardKind::Handheld ? "handheld" : "console";
-        const UnitSpread spread = kind == BoardKind::Handheld ? Handheld::kSpread : Console::kSpread;
+    for (BoardKind kind : { BoardKind::Handheld, BoardKind::Console, BoardKind::Computer }) {
+        const char* name = kind == BoardKind::Handheld ? "handheld" : kind == BoardKind::Console ? "console" : "computer";
+        const UnitSpread spread = kind == BoardKind::Handheld ? Handheld::kSpread
+                                  : kind == BoardKind::Console ? Console::kSpread
+                                                               : Computer::kSpread;
         const UnitTraits nominal = Machine::TraitsOf(kind, 0);
         Check(nominal.clock == 0 && nominal.warmUp == 0 && nominal.level == 1.0 && nominal.corner == 1.0,
               std::string(name) + ": unit 0 is not the nominal unit");

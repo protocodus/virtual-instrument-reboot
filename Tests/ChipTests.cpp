@@ -7,6 +7,7 @@
 #include "DSP/Chips/Famicom.h"
 #include "DSP/Chips/GameBoyApu.h"
 #include "DSP/Chips/NesApu.h"
+#include "DSP/Chips/Pokey.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1032,6 +1033,189 @@ void TestCartridges() {
     }
 }
 
+// ---------------------------------------------------------------------------
+// POKEY. Time is in half machine cycles. Section numbers are the Altirra
+// Hardware Reference Manual's chapter 5.
+
+Snapshot PokeyRead(const pokey::Chip& c) { return { c.Out(0), c.Out(1), c.Out(2), c.Out(3) }; }
+
+using PokeyWrites = std::vector<std::pair<std::uint16_t, std::uint8_t>>;
+
+// The chip out of its initialisation mode with `writes` made at cycle 1.
+Trace<pokey::Chip> PokeyPlay(const PokeyWrites& writes, std::int64_t end) {
+    pokey::Chip chip;
+    chip.Reset();
+    std::vector<Step<pokey::Chip>> s;
+    s.push_back(At<pokey::Chip>(2, [writes](pokey::Chip& c, Trace<pokey::Chip>& t) {
+        c.Write(0xD20F, 0x03, t);
+        for (const auto& w : writes)
+            c.Write(w.first, w.second, t);
+    }));
+    return Play(chip, PokeyRead, s, end, end + 1);
+}
+
+// The output, 0 or 1, of `channel` just after each of its pulses: the
+// times it can change are `start + k * period`.
+std::string PokeyBits(const Trace<pokey::Chip>& t, std::size_t channel, std::int64_t start, std::int64_t period, int count) {
+    std::string bits;
+    for (int k = 0; k < count; ++k)
+        bits += t.At(start + k * period + 1)[channel] > 0 ? '1' : '0';
+    return bits;
+}
+
+bool IsRotation(const std::string& a, const std::string& b) {
+    return a.size() == b.size() && (b + b).find(a) != std::string::npos;
+}
+
+std::vector<Step<pokey::Chip>> PokeyScript(bool lazy, std::int64_t heard) {
+    using C = pokey::Chip;
+    using T = Trace<C>;
+    std::vector<Step<C>> s;
+    s.push_back(At<C>(3, [lazy](C& c, T& t) {
+        c.Write(0xD20F, 0x03, t);
+        c.Write(0xD208, 0x7C, t);          // 1 and 3 fast, both pairs joined, high-pass 1 by 3
+        c.Write(0xD200, 0x34, t), c.Write(0xD202, 0x02, t);
+        c.Write(0xD204, 0x9B, t), c.Write(0xD206, 0x02, t);
+        c.Write(0xD201, lazy ? 0xA0 : 0xA7, t);
+        c.Write(0xD203, lazy ? 0x20 : 0x2C, t);   // poly5-clocked square
+        c.Write(0xD205, 0xA0, t);
+        c.Write(0xD207, lazy ? 0x00 : 0x09, t);   // poly5-clocked poly17
+        c.Write(0xD209, 0x00, t);
+    }));
+    s.push_back(At<C>(heard, [](C& c, T& t) {
+        c.Write(0xD201, 0xA7, t);
+        c.Write(0xD203, 0x2C, t);
+        c.Write(0xD207, 0x09, t);
+    }));
+    s.push_back(At<C>(heard + 55555, [](C& c, T& t) {
+        c.Write(0xD208, 0x81, t);          // nine-bit noise, 15 kHz, all channels alone
+        c.Write(0xD200, 0x05, t);
+        c.Write(0xD201, 0x0F, t);          // poly5-clocked poly9
+        c.Write(0xD203, 0xCA, t);          // poly4
+        c.Write(0xD205, 0x4B, t);          // poly5-clocked poly4
+    }));
+    s.push_back(At<C>(heard + 155555, [](C& c, T& t) { c.Write(0xD20F, 0x00, t); }));
+    s.push_back(At<C>(heard + 166666, [](C& c, T& t) { c.Write(0xD20F, 0x03, t); }));
+    return s;
+}
+
+void TestPokey() {
+    // Timer periods (5.3): N + 4 cycles alone on the machine clock, N + 7
+    // joined, (N + 1) 28 or 114 cycles on the slow clocks; a square toggles
+    // on each pulse, so its period is two of them.
+    struct Case {
+        const char* name;
+        PokeyWrites writes;
+        std::size_t channel;
+        std::int64_t cycles;
+    };
+    const std::vector<Case> cases = {
+        { "fast", { { 0xD208, 0x40 }, { 0xD200, 0x50 }, { 0xD201, 0xAF } }, 0, 2 * (0x50 + 4) },
+        { "fast 3", { { 0xD208, 0x20 }, { 0xD204, 0x07 }, { 0xD205, 0xAF } }, 2, 2 * (0x07 + 4) },
+        { "joined", { { 0xD208, 0x50 }, { 0xD202, 0x12 }, { 0xD200, 0x34 }, { 0xD203, 0xAF } }, 1, 2 * (0x1234 + 7) },
+        { "64 kHz", { { 0xD208, 0x00 }, { 0xD202, 0x09 }, { 0xD203, 0xAF } }, 1, 2 * (0x09 + 1) * 28 },
+        { "15 kHz", { { 0xD208, 0x01 }, { 0xD206, 0x03 }, { 0xD207, 0xAF } }, 3, 2 * (0x03 + 1) * 114 },
+        { "joined slow", { { 0xD208, 0x08 }, { 0xD206, 0x01 }, { 0xD204, 0x02 }, { 0xD207, 0xAF } }, 3, 2 * (0x0102 + 1) * 28 },
+    };
+    for (const Case& c : cases) {
+        const Trace<pokey::Chip> t = PokeyPlay(c.writes, 40 * 2 * c.cycles + 20000);
+        const Rectangle r = Measure(t, c.channel, 10000);
+        Check(std::fabs(r.period - 2.0 * static_cast<double>(c.cycles)) < 0.01,
+              std::string("pokey ") + c.name + " period " + std::to_string(r.period / 2.0) + " cycles, want "
+                  + std::to_string(c.cycles));
+        Check(std::fabs(r.high - 0.5) < 0.001, std::string("pokey ") + c.name + " square is not square");
+    }
+
+    // The 4-bit generator sampled every 16 cycles (one step a pulse, 16 = 1
+    // mod 15) reads out its pattern (5.4): 000011101100101. Channel 3 shows
+    // it as it is; channel 1 inverted, because its high-pass flip-flop,
+    // held at 1 while the filter is off, still takes part in the XOR (5.6).
+    for (const std::size_t channel : { 2u, 0u }) {
+        const auto base = static_cast<std::uint16_t>(0xD200 + 2 * channel);
+        const Trace<pokey::Chip> t = PokeyPlay(
+            { { 0xD208, channel == 0 ? 0x40 : 0x20 }, { base, 12 }, { static_cast<std::uint16_t>(base + 1), 0xCF } }, 200000);
+        const std::int64_t p = 2 * 16;
+        std::int64_t first = -1;
+        for (const auto& e : t.events)
+            if (e.first > 50000) {
+                first = e.first;
+                break;
+            }
+        std::string want = "000011101100101";
+        if (channel == 0)
+            for (char& b : want)
+                b = b == '1' ? '0' : '1';
+        const std::string bits = first > 0 ? PokeyBits(t, channel, first, p, 15) : std::string("silent");
+        Check(IsRotation(bits, want), "pokey poly4 pattern on channel " + std::to_string(channel + 1) + ": " + bits);
+        Check(first > 0 && bits == PokeyBits(t, channel, first + 15 * p, p, 15), "pokey poly4 repeats");
+    }
+
+    // The 5-bit generator masks a square's pulses (5.4, Table 8): sampled a
+    // step a pulse (32 cycles = 1 mod 31), the square toggles where its
+    // pattern 0000011100100010101111011010011 holds a 1. Fifteen toggles in
+    // 31 pulses: the square repeats after 62.
+    {
+        const Trace<pokey::Chip> t = PokeyPlay({ { 0xD208, 0x40 }, { 0xD200, 28 }, { 0xD201, 0x2F } }, 400000);
+        const std::int64_t p = 2 * 32;
+        std::int64_t first = -1;
+        for (const auto& e : t.events)
+            if (e.first > 50000) {
+                first = e.first;
+                break;
+            }
+        std::string toggles;
+        const std::string bits = first > 0 ? PokeyBits(t, 0, first - p, p, 63) : std::string(63, '0');
+        for (std::size_t k = 1; k < bits.size(); ++k)
+            toggles += bits[k] != bits[k - 1] ? '1' : '0';
+        Check(IsRotation(toggles.substr(0, 31), "0000011100100010101111011010011"), "pokey poly5 masking " + toggles);
+        Check(bits.substr(1, 31) != bits.substr(32, 31) && bits.substr(1, 62) == PokeyBits(t, 0, first + 62 * p, p, 62),
+              "pokey poly5 square does not repeat after 62 pulses");
+    }
+
+    // High-pass (5.6), the manual's own example: channels 1 and 3 on the
+    // machine clock at AUDF $3B and $3C give a saw at the difference of
+    // their rates, 63 and 64 cycles: the output repeats every 4032 cycles,
+    // and not before. With the filter off, channel 1 is a plain square.
+    {
+        const auto hp = [](std::uint8_t audctl) {
+            return PokeyPlay({ { 0xD208, audctl }, { 0xD200, 0x3B }, { 0xD204, 0x3C }, { 0xD201, 0xAF }, { 0xD205, 0xA0 },
+                               { 0xD209, 0x00 } },
+                             200000);
+        };
+        const auto repeats = [](const Trace<pokey::Chip>& t, std::int64_t cycles) {
+            for (std::int64_t at = 20000; at < 20000 + 2 * 4032; at += 1)
+                if (t.At(at)[0] != t.At(at + 2 * cycles)[0])
+                    return false;
+            return true;
+        };
+        const Trace<pokey::Chip> on = hp(0x64), off = hp(0x60);
+        Check(repeats(on, 4032) && !repeats(on, 2016) && !repeats(on, 63), "pokey high-pass saw period");
+        Check(std::fabs(Measure(off, 0, 10000).period - 2.0 * 126) < 0.01, "pokey high-pass off is not a square");
+    }
+
+    // Volume-only (5.4, bit 4) holds the output on; the initialisation mode
+    // holds the noise generators (5.2), so a noise channel stays put.
+    {
+        const Trace<pokey::Chip> v = PokeyPlay({ { 0xD208, 0x40 }, { 0xD200, 0x10 }, { 0xD201, 0x1B } }, 100000);
+        Check(v.At(99999)[0] == 11 && v.events.size() <= 3, "pokey volume-only is not held on");
+        pokey::Chip chip;
+        chip.Reset();
+        std::vector<Step<pokey::Chip>> s;
+        s.push_back(At<pokey::Chip>(2, [](pokey::Chip& c, Trace<pokey::Chip>& t) {
+            c.Write(0xD208, 0x40, t), c.Write(0xD200, 0x10, t), c.Write(0xD201, 0x8F, t);
+        }));
+        const Trace<pokey::Chip> held = Play(chip, PokeyRead, s, 100000, 100001);
+        Check(held.events.size() <= 2, "pokey noise runs in the initialisation mode");
+    }
+
+    pokey::Chip chip;
+    chip.Reset();
+    const std::int64_t heard = 1111111, end = 1500000;
+    CheckPartitions("pokey", chip, PokeyRead, PokeyScript(false, heard), end);
+    CheckPartitions("pokey lazy", chip, PokeyRead, PokeyScript(true, heard), end);
+    CheckCatchUp("pokey", chip, PokeyRead, PokeyScript(false, heard), PokeyScript(true, heard), heard, 0, end);
+}
+
 } // namespace
 
 int main() {
@@ -1040,6 +1224,7 @@ int main() {
     TestNes();
     TestAy();
     TestCartridges();
+    TestPokey();
     if (failures == 0)
         std::printf("Reboot.Chips: all checks passed\n");
     return failures == 0 ? 0 : 1;

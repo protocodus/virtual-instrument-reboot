@@ -273,7 +273,9 @@ private:
         const int revision = static_cast<int>(c[kRevision] + 0.5);
         const int expansion = static_cast<int>(c[kExpansion] + 0.5);
         const int part = static_cast<int>(c[kPart] + 0.5);
-        const bool exists = board == 0
+        // The handheld and the computer have three parts, the console three
+        // and its cartridges'.
+        const bool exists = board != 1
             ? part < 3
             : part < 3 || (revision == 1 && ((part == 3 && expansion != 0) || (part == 4 && expansion == 1)));
         // A sweep on the console's pulses runs their period out of range,

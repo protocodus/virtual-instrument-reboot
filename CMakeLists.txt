@@ -207,6 +207,9 @@ if(BUILD_TESTING)
         add_test(NAME Reboot.Waves
                  COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/Tools/generate_waves.py"
                          --check "${CMAKE_CURRENT_SOURCE_DIR}/Source/DSP/Driver/Waves.h")
+        add_test(NAME Reboot.PokeyPoly
+                 COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/Tools/generate_poly.py"
+                         --check "${CMAKE_CURRENT_SOURCE_DIR}/Source/DSP/Chips/PokeyPoly.h")
         add_test(NAME Reboot.HalfbandKernel
                  COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/Tools/generate_halfband.py"
                          --check "${CMAKE_CURRENT_SOURCE_DIR}/Source/DSP/Render/HalfbandKernel.h")

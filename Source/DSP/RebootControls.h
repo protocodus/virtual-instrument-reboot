@@ -5,8 +5,8 @@
 // mapping from a normalised 0..1 position. Front ends store and automate the
 // normalised positions; the engine takes the values (Engine::SetControls).
 //
-// Ids and names are generic: the boards are the Handheld and the Console,
-// and the Console's cartridge chips are expansions A to E. Never rename or
+// Ids and names are generic: the boards are the Handheld, the Console and
+// the Computer, and the Console's cartridge chips are expansions A to E. Never rename or
 // reuse an id, and append new controls at the end: saved sessions and Rack
 // patches recall by them. (0.4.0 renumbered them all once, with the owner's
 // leave: no session or patch of 0.3.0 carries over.)
@@ -21,7 +21,7 @@ namespace protocodus::reboot {
 
 enum Control : int {
     // The machines.
-    kBoard,             // 0 Handheld, 1 Console
+    kBoard,             // 0 Handheld, 1 Console, 2 Computer
     kRevision,          // the board's revision (README, How it works); past the board's last, its last
     kExpansion,         // the Console's cartridge chip: 0 none, then A to E
     kExpansionChannels, // how many channels expansion C runs, 1 to 8
@@ -88,7 +88,7 @@ struct ControlInfo {
 };
 
 inline constexpr std::array<ControlInfo, kControlCount> kControlInfo { {
-    { "board", "Board", 0.0, 1.0, 0.0, 2, Curve::kStepped, "" },
+    { "board", "Board", 0.0, 2.0, 0.0, 3, Curve::kStepped, "" },
     { "revision", "Revision", 0.0, 2.0, 0.0, 3, Curve::kStepped, "" },
     { "expansion", "Expansion", 0.0, 5.0, 0.0, 6, Curve::kStepped, "" },
     { "expansion_channels", "Expansion channels", 1.0, 8.0, 4.0, 8, Curve::kStepped, "" },
@@ -181,11 +181,13 @@ struct SoundInfo {
 
 inline constexpr int kCartridgeRevision = 1;
 
-inline constexpr std::array<SoundInfo, 12> kSounds { {
+// Appended sounds keep every earlier sound's index: front ends store it.
+inline constexpr std::array<SoundInfo, 15> kSounds { {
     { "Handheld Pulse", 0, 0, 0 }, { "Handheld Wave", 0, 0, 1 }, { "Handheld Noise", 0, 0, 2 },
     { "Console Pulse", 1, 0, 0 }, { "Console Triangle", 1, 0, 1 }, { "Console Noise", 1, 0, 2 },
     { "A Pulse", 1, 1, 3 }, { "A Saw", 1, 1, 4 }, { "B Pulse", 1, 2, 3 },
     { "C Wave", 1, 3, 3 }, { "D Disk", 1, 4, 3 }, { "E Square", 1, 5, 3 },
+    { "Computer Tone", 2, 0, 0 }, { "Computer Filter", 2, 0, 1 }, { "Computer Noise", 2, 0, 2 },
 } };
 
 // Writes sound `index` (clamped to the list) into c's Board, Expansion and
