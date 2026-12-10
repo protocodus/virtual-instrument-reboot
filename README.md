@@ -50,6 +50,17 @@ WAVs are rendered and committed by hand after a change that alters them.
 
 ## Version history
 
+### 1.0.2 — 2026-12-10 — a lighter Filter note-on
+
+- **The Filter's note-on is about four times cheaper.** Finding the two
+  periods for a Filter note took about 12 µs in the bass, and a chord's
+  worth of them in one block took the Rack device past a tenth of a core
+  (32% under Rosetta). The search now stops once it holds an exact,
+  in-tune pair at the shape's ratio, which nothing can better: a Filter
+  Bass chord's block falls from 15.6% to 0.8% of a core on the
+  development container. The periods chosen, and so the sound, are
+  unchanged.
+
 ### 1.0.1 — 2026-12-10 — the computer, and no denormal tail
 
 - **A third machine, the computer.** Atari's POKEY on the 8-bit computers'
