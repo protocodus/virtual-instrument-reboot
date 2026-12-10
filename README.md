@@ -487,7 +487,7 @@ cycle's events and nothing else. Section numbers below are the manual's.
 
 A board's output is exactly a list of steps, each on a clock cycle. Each step
 adds a band-limited impulse (a Kaiser-windowed sinc, beta 10, 33 taps, 256
-phases, from `Tools/generate_blep.py`) into a difference buffer in integer
+phases, from ProtocodusDSP's step buffer) into a difference buffer in integer
 units, and integrating it gives the steps at the host's rate: no aliasing
 folds back below half the host rate, every phase sums to exactly one, so the
 level returns exactly after any number of steps, and the output is the same

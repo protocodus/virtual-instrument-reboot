@@ -4,7 +4,6 @@
 // chose, a level against the DAC and mixer figures the boards cite.
 
 #include "DSP/Driver/Machine.h"
-#include "DSP/Render/BlepKernel.h"
 #include "DSP/Render/Decimator.h"
 #include "DSP/Render/Filters.h"
 
@@ -547,40 +546,36 @@ void TestMonitorPathSwitch(Machine& m) {
 
 } // namespace
 
-// The two generated kernels, measured from their coefficients. The step
+// The two kernels, measured from their coefficients. The step
 // kernel's 257 phases together sample its impulse every 1/256 of a sample,
 // so their sum of tones is its response at any frequency; the halfband's
 // taps are its response at its input rate.
 void TestKernels() {
-    const auto stepResponse = [](double f) {
+    // The library publishes the step kernel only as this table, which
+    // StepBuffer reads; the test measures the very taps the renderer uses.
+    const auto& kStepTable = protocodus::dsp::oscillators::detail::kFixedBlepTable;
+    const auto stepResponse = [&](double f) {
         double re = 0.0, im = 0.0;
-        for (int p = 0; p < blep::kPhases; ++p)
-            for (int j = 0; j < blep::kTaps; ++j) {
-                const double t = j - blep::kDelay - static_cast<double>(p) / blep::kPhases;
-                const double v = blep::kTable[p][j] / static_cast<double>(1 << blep::kUnitBits);
+        for (int p = 0; p < StepBuffer::kPhases; ++p)
+            for (int j = 0; j < StepBuffer::kTaps; ++j) {
+                const double t = j - StepBuffer::kDelay - static_cast<double>(p) / StepBuffer::kPhases;
+                const double v = kStepTable[p][j] / static_cast<double>(1 << StepBuffer::kUnitBits);
                 re += v * std::cos(2.0 * 3.141592653589793 * f * t);
                 im -= v * std::sin(2.0 * 3.141592653589793 * f * t);
             }
-        return 20.0 * std::log10(std::hypot(re, im) / blep::kPhases + 1.0e-30);
+        return 20.0 * std::log10(std::hypot(re, im) / StepBuffer::kPhases + 1.0e-30);
     };
-    static_assert(StepBuffer::kTaps == blep::kTaps);
-    static_assert(StepBuffer::kDelay == blep::kDelay);
-    static_assert(StepBuffer::kPhases == blep::kPhases);
-    static_assert(StepBuffer::kUnitBits == blep::kUnitBits);
-    for (int p = 0; p <= blep::kPhases; ++p) {
+    for (int p = 0; p <= StepBuffer::kPhases; ++p) {
         std::int64_t sum = 0;
-        for (int j = 0; j < blep::kTaps; ++j) {
-            const std::int32_t tap = blep::kTable[p][j];
-            Check(tap == protocodus::dsp::oscillators::detail::kFixedBlepTable[p][j],
-                  "shipping StepBuffer BLEP kernel differs from BlepKernel.h");
-            constexpr int maxTap = 1 << blep::kUnitBits;
+        for (int j = 0; j < StepBuffer::kTaps; ++j) {
+            const std::int32_t tap = kStepTable[p][j];
+            constexpr int maxTap = 1 << StepBuffer::kUnitBits;
             Check(tap >= -maxTap && tap <= maxTap, "step kernel exceeds its signed interpolation range");
             sum += tap;
         }
-        Check(sum == (std::int64_t { 1 } << blep::kUnitBits), "step kernel phase " + std::to_string(p) + " does not sum to 1");
+        Check(sum == (std::int64_t { 1 } << StepBuffer::kUnitBits), "step kernel phase " + std::to_string(p) + " does not sum to 1");
     }
-    // Flat to 0.4 of the rate, at least 99 dB down from 0.6 to 4 times it
-    // (Tools/generate_blep.py).
+    // Flat to 0.4 of the rate, at least 99 dB down from 0.6 to 4 times it.
     for (int i = 0; i <= 80; ++i) {
         const double f = 0.4 * i / 80.0;
         Check(std::fabs(stepResponse(f)) < 0.001, "step kernel at " + std::to_string(f) + " of the rate: " + std::to_string(stepResponse(f)) + " dB");

@@ -56,7 +56,6 @@ set(REBOOT_DSP_HEADERS
     Source/DSP/RebootControls.h
     Source/DSP/RebootEngine.h
     Source/DSP/RebootPresets.h
-    Source/DSP/Render/BlepKernel.h
     Source/DSP/Render/Decimator.h
     Source/DSP/Render/Filters.h
     Source/DSP/Render/HalfbandKernel.h
@@ -201,9 +200,6 @@ if(BUILD_TESTING)
 
     if(Python3_Interpreter_FOUND)
         # The generated tables are what their generators write.
-        add_test(NAME Reboot.BlepKernel
-                 COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/Tools/generate_blep.py"
-                         --check "${CMAKE_CURRENT_SOURCE_DIR}/Source/DSP/Render/BlepKernel.h")
         add_test(NAME Reboot.Waves
                  COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/Tools/generate_waves.py"
                          --check "${CMAKE_CURRENT_SOURCE_DIR}/Source/DSP/Driver/Waves.h")
