@@ -159,6 +159,9 @@ public:
         mix_.Clear();
         bus_.Clear();
         atRest_ = false;
+        biasGlide_ = biasGlideRate_ = 0.0;
+        biasWrite_ = false;
+        lastDmc_ = 0;
         pinBlocker_.Reset();
         fdsLowPass_.SetCoefficients(FirstOrder::Kind::LowPass, fdsLowPassCoeffs_[0]);
         fdsLowPass_.Reset();
@@ -261,7 +264,16 @@ public:
     }
 
     void Render(int frames, Path path, float* left, float* right) {
+        // Ours: while a Bias change glides out (BiasWrite), the DMC code the
+        // mixer sees moves on every kGlideFrames, each a step far below a
+        // code; the chips run between those points as they would anyway.
+        for (int k = kGlideFrames; k < frames && Gliding(); k += kGlideFrames) {
+            RunTo(tb_.CycleAt(k));
+            StepGlide(tb_.CycleAt(k));
+        }
         RunTo(tb_.CycleAt(frames));
+        if (Gliding())
+            StepGlide(tb_.CycleAt(frames));
         if (atRest_) {
             tb_.Advance(frames);
             return;
@@ -329,7 +341,9 @@ private:
     void WriteImmediate(std::uint16_t address, std::uint8_t value) noexcept {
         if (address >= 0x4000 && address <= 0x4017) {
             Sink sink { this };
+            biasWrite_ = address == 0x4011 && !settling_;
             apu_.Write(address, value, sink);
+            biasWrite_ = false;
             return;
         }
         CartSink cart { this };
@@ -390,10 +404,19 @@ private:
         const int t = apu_.Out(nes::Apu::kTriangle);
         const int n = apu_.Out(nes::Apu::kNoise);
         const int d = apu_.Out(nes::Apu::kDmc);
+        // Ours: Bias is the driver's one $4011 write (Boot and SetBias). Live,
+        // its jump of the DMC's DC would sound through the AC coupling as a
+        // click on every step a turned knob sends, a buzz at the control
+        // rate. The mixer instead holds the code it had and glides to the new
+        // one (StepGlide), so only the settled level is the console's.
+        if (biasWrite_ && d != lastDmc_)
+            biasGlide_ += lastDmc_ - d;
+        lastDmc_ = d;
+        const double dmc = d + biasGlide_;
         double level = 0.0;
         if (p > 0)
             level += 95.88 / (8128.0 / p + 100.0);
-        const double tnd = t / 8227.0 + n / 12241.0 + d / 22638.0;
+        const double tnd = t / 8227.0 + n / 12241.0 + dmc / 22638.0;
         if (tnd > 0.0)
             level += 159.79 / (1.0 / tnd + 100.0);
         const float levels[2] = { static_cast<float>(level), 0.0f };
@@ -486,7 +509,27 @@ private:
         return x < 0.0 ? -y : y;
     }
 
+    [[nodiscard]] bool Gliding() const noexcept { return biasGlide_ != 0.0 || biasGlideRate_ != 0.0; }
+
+    // A critically damped return of the held offset to zero, about 80 ms to
+    // settle: the offset and its slope stay continuous through every write,
+    // so the AC coupling passes only an infrasonic swell.
+    void StepGlide(std::int64_t cycle) noexcept {
+        const double h = static_cast<double>(kGlideFrames) / rate_;
+        biasGlideRate_ += h * (-2.0 * kGlideOmega * biasGlideRate_ - kGlideOmega * kGlideOmega * biasGlide_);
+        biasGlide_ += h * biasGlideRate_;
+        if (std::abs(biasGlide_) < 1.0e-4 && std::abs(biasGlideRate_) < 1.0e-2)
+            biasGlide_ = biasGlideRate_ = 0.0;
+        ApuChanged(cycle);
+    }
+
+    static constexpr int kGlideFrames = 4;
+    static constexpr double kGlideOmega = 60.0;   // rad/s
+
     int rate_ = 48000;
+    double biasGlide_ = 0.0, biasGlideRate_ = 0.0;   // DMC codes held, and their slope a second
+    bool biasWrite_ = false;
+    int lastDmc_ = 0;
     UnitTraits traits_;
     bool settling_ = false;   // FinishBoot: every step lands at the block's start
     bool atRest_ = false;

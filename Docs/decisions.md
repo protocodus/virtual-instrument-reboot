@@ -3,6 +3,24 @@
 What was decided, by whom and on what grounds. A direction chosen by ear is
 recorded as chosen by ear; a measured one names its measure.
 
+## 2026-12-11 — 1.1.3: Bias glides instead of stepping
+
+**Owner report** (2026-12-11): "i aso noticed the instrument "hums" when
+you change bias value on the back". The cause was measured: a Bias change
+was played as the hardware's `$4011` jump, and through the AC coupling each
+jump clicked, so the run of steps a turned knob sends buzzed, -22 dBFS peak
+above 20 Hz with no note held (a 1 s sweep in 1024-sample steps).
+
+- **Chosen:** the console's mixer holds the DMC code it had and glides to
+  the new one, critically damped (60 rad/s, about 80 ms to settle), moved
+  every 4 samples; the residual is under -55 dBFS peak above 20 Hz and
+  under -84 dBFS rms above 100 Hz. Bias is a setting on the back, not a
+  sound to play, so its live step is not kept for accuracy's sake.
+- **Kept:** Bias at reset settles the output stages as before; the
+  settled level, the mixer's nonlinearity and every demo are unchanged.
+- **Pin** still swells with the DC through its 5 Hz blocker, which is
+  infrasonic.
+
 ## 2026-12-10 — 1.1.2: Mono retriggers on every key-down
 
 **Owner direction** (2026-12-10, relayed by the project's coordinator):

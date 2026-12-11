@@ -50,6 +50,18 @@ WAVs are rendered and committed by hand after a change that alters them.
 
 ## Version history
 
+### 1.1.3 — 2026-12-11 — Turning Bias no longer hums
+
+- **Bias glides.** A Bias change was one `$4011` write: the DMC's DC jumped,
+  and the output's AC coupling (Line's 90 Hz or 37 Hz high-pass, Pin's
+  5 Hz blocker) turned every jump into a click, so a knob turned in Reason,
+  which arrives as a run of small steps, buzzed at the control rate, with
+  no note held as well. The console's mixer now hears the DMC code glide
+  from the old value to the new one (critically damped, about 80 ms), so
+  only the settled level is the console's. A Bias sweep with no note held
+  falls from a peak of about -22 dBFS above 20 Hz to under -55 dBFS on
+  either path. The settled sound and every demo are unchanged.
+
 ### 1.1.2 — 2026-12-10 — Mono starts every note, and Double wins over Spread
 
 - **Every Mono key-down starts the envelope again**, whether or not the
@@ -364,7 +376,9 @@ board's own output stage (**Line**) or only a DC blocker (**Pin**), then the
 part's level trim, Volume and the portfolio's output stage. A machine chosen
 starts as one that has stood at rest, its output stages settled on the resting
 levels left after initial driver boot writes, so a reset or a new Bias at reset
-does not thump; a Bias moved while playing steps as a `$4011` write does.
+does not thump. A Bias moved while playing is still one `$4011` write, but the
+mixer glides the DMC code it hears from the old value to the new one over
+about 80 ms (1.1.3), so a turned knob no longer clicks or buzzes.
 
 ```
 keys ─▶ sound driver ─▶ CPU bus writes (SM83 / 6502) ─▶ board blackbox (chips + DACs + mixer)

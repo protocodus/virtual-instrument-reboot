@@ -198,6 +198,48 @@ void TestPartitionAndDeterminism() {
     }
 }
 
+// Turning Bias moves the DMC's DC. Played as a jump per control step, every
+// step clicked through the AC coupling and a turned knob buzzed even with
+// no note held. The mixer glides it now: above 20 Hz (the Pin path keeps the
+// DC's slow swell, which is the console's) a sweep stays far below the old
+// buzz, about 0.08 peak, on both paths and at every oversampling, and it
+// settles back to silence.
+void TestBiasGlide() {
+    for (int factor : { 1, 4 }) {
+        for (int path : { 0, 1 }) {
+            Controls c;
+            c[kBoard] = static_cast<int>(BoardKind::Console);
+            c[kPath] = path;
+            auto e = Fresh(c, 48000.0, factor);
+            Play(*e, {}, 4800);
+            // Two one-pole high-passes at 20 Hz.
+            const double k = std::exp(-2.0 * 3.141592653589793 * 20.0 / 48000.0);
+            double x1 = 0.0, y1 = 0.0, y2 = 0.0, z2 = 0.0;
+            float peak = 0.0f;
+            for (int step = 0; step < 48; ++step) {
+                c[kBias] = step < 24 ? step * 5 + 7 : (47 - step) * 5;
+                e->SetControls(c);
+                const Audio a = Play(*e, {}, 1024);
+                for (float s : a.left) {
+                    y1 = k * (y1 + s - x1);
+                    x1 = s;
+                    z2 = k * (z2 + y1 - y2);
+                    y2 = y1;
+                    peak = std::max(peak, static_cast<float>(std::fabs(z2)));
+                }
+            }
+            Check(peak < 0.01f, "Bias sweep stays quiet, factor " + std::to_string(factor) + " path " + std::to_string(path)
+                + " peak " + std::to_string(peak));
+            Play(*e, {}, 48000);
+            const Audio rest = Play(*e, {}, 4800);
+            float tail = 0.0f;
+            for (float s : rest.left)
+                tail = std::max(tail, std::fabs(s));
+            Check(tail < 1.0e-3f, "Bias glide settles, factor " + std::to_string(factor) + " path " + std::to_string(path));
+        }
+    }
+}
+
 // Shape and tap changes can both select a new level trim. The second change
 // interrupts the first ramp, so this also checks its starting gain.
 void TestTrimAutomationPartition() {
@@ -2214,6 +2256,7 @@ void TestDoubleSpread() {
 int main() {
     TestPartitionAndDeterminism();
     TestTrimAutomationPartition();
+    TestBiasGlide();
     TestPresets();
     TestSounds();
     TestReferenceLevel();
