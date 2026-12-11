@@ -478,9 +478,10 @@ reviewed, including the 0.5.1 pulse-sequencer audit, is in the
   envelopes, length counters, `$4015` status and frame/DMC interrupt flags,
   and the frame counter, in CPU
   cycles at the NTSC 1789773 Hz (19687500 / 11) or the PAL 1662607 Hz, with
-  the PAL 2A07's own noise and DMC period tables. A pulse period change that
-  crosses the high bits writes $4003 or $4007, as a driver must, and the phase
-  reset it forces is heard.
+  the PAL 2A07's own noise and DMC period tables. A held pulse note's period
+  change that crosses the high bits moves them through the sweep unit, as
+  some of the era's drivers did, so a vibrato does not restart the note
+  (1.1.3; version history); a trigger writes $4003 or $4007.
 - **Mixer (reported):** the wiki's nonlinear formulas,
   pulse = 95.88 / (8128 / (p1 + p2) + 100) and tnd = 159.79 /
   (1 / (t / 8227 + n / 12241 + d / 22638) + 100), which the page calls
