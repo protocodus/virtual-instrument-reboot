@@ -335,7 +335,9 @@ void TestLevels(Machine& m) {
     };
     Check(std::fabs(Db(cart(Console::kVrc6, 4, Voice::Pulse, 7, 440.0))) < 0.05, "vrc6 pulse level");
     Check(std::fabs(Db(cart(Console::kMmc5, 4, Voice::Pulse, 2, 440.0))) < 0.05, "mmc5 pulse level");
-    Check(std::fabs(Db(cart(Console::k5B, 4, Voice::Tone, 0, 440.0, 12)) + 1.3) < 0.05, "5b tone level at volume 12");
+    // The driver's volumes reach the 5B's 3 dB steps by level (1.1.3): 5 of
+    // 15 writes register 12, 12 of 15 writes 14.
+    Check(std::fabs(Db(cart(Console::k5B, 4, Voice::Tone, 0, 440.0, 5)) + 1.3) < 0.05, "5b tone level at register 12");
     Check(std::fabs(Db(cart(Console::k5B, 4, Voice::Tone, 0, 440.0)) - 7.7) < 0.05, "5b tone level at volume 15");
     Check(std::fabs(Db(cart(Console::kN163, 1, Voice::Wave, 3, 440.0)) - 12.0) < 0.1, "n163 square level");
     // The disk unit's own 2 kHz low-pass takes a little of a 110 Hz square.
@@ -380,7 +382,7 @@ void TestLevels(Machine& m) {
             return level(s5b, ConsoleDriver::kApuChannels, Voice::Tone, 440.0, 0, volume, Path::Line)
                    / level(s5b, ConsoleDriver::kApuChannels, Voice::Tone, 440.0, 0, volume);
         };
-        const double v14 = ratio(14), v15 = ratio(15);
+        const double v14 = ratio(12), v15 = ratio(15);   // registers 14 and 15
         Check(std::fabs(Db(v14)) < 0.1, "5b amplifier at volume 14 " + std::to_string(Db(v14)));
         const double squeeze = Db(v15 / v14), expected = 2.0 / 2.7 - 2.0;
         Check(std::fabs(squeeze - expected) < 0.1, "5b amplifier at volume 15 " + std::to_string(squeeze) + " dB");

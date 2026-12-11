@@ -21,6 +21,23 @@ above 20 Hz with no note held (a 1 s sweep in 1024-sample steps).
 - **Pin** still swells with the DC through its 5 Hz blocker, which is
   infrasonic.
 
+## 2026-12-11 — 1.1.3: a sweep of every sound
+
+**Owner direction** (2026-12-11): "can you run all notes at 3 velocities,
+all devices and sound, and see if you notice any artifact or quirk, also
+volume?" Every board, revision, cartridge, part and distinct shape, all
+128 keys at velocities 30, 80 and 127 (62 208 notes, 350 ms each), measured
+for level, pitch, onset, DC, clipping and non-finite samples.
+
+- **Fixed:** Crackle's dead keys (its period now misses 31) and the 5B's
+  Level and velocity law (its quantizer works in dB), both measured above.
+- **Kept, the chips' own:** the console pulse's hand-off to the triangle
+  below its reach (a 4 to 6 dB step at A0 on the Famicom); the top keys'
+  period grid (the disk unit's G#7, the PAL pulse's F#8); the Computer
+  Filter's tuning grid (README, The computer); a pulse note's first step,
+  whose length depends on where the timer is, since $4003 does not reset
+  it, so notes start 2 to 5 ms after the key with or without a short step.
+
 ## 2026-12-10 — 1.1.2: Mono retriggers on every key-down
 
 **Owner direction** (2026-12-10, relayed by the project's coordinator):

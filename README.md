@@ -50,7 +50,7 @@ WAVs are rendered and committed by hand after a change that alters them.
 
 ## Version history
 
-### 1.1.3 — 2026-12-11 — Turning Bias no longer hums
+### 1.1.3 — 2026-12-11 — Turning Bias no longer hums, and two sweep finds
 
 - **Bias glides.** A Bias change was one `$4011` write: the DMC's DC jumped,
   and the output's AC coupling (Line's 90 Hz or 37 Hz high-pass, Pin's
@@ -61,6 +61,17 @@ WAVs are rendered and committed by hand after a change that alters them.
   only the settled level is the console's. A Bias sweep with no note held
   falls from a peak of about -22 dBFS above 20 Hz to under -55 dBFS on
   either path. The settled sound and every demo are unchanged.
+- **Crackle has no dead keys.** It masks the 17-bit pattern with the 5-bit
+  one, but its period only had to miss 131071, so a period of 31's
+  multiple sampled the 5-bit pattern at one place every pulse: F#0 was
+  silent on NTSC and five keys played 30 dB down on PAL. The period now
+  misses 31 too, as Growl's and Rattle's already did.
+- **E Square's Level and velocity match the others.** The 5B's DAC steps
+  3 dB a volume step, and the driver's volumes were the other chips'
+  linear steps, so at Level 12 it played 5 dB, and at velocity 30 12 dB,
+  under every other sound. Its quantizer now takes the step nearest the
+  gain in dB (ours); full level is unchanged, and a note the shared
+  envelope hands to the driver goes on at the same level.
 
 ### 1.1.2 — 2026-12-10 — Mono starts every note, and Double wins over Spread
 

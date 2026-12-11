@@ -26,6 +26,7 @@
 #include "DriverTypes.h"
 #include "Waves.h"
 
+#include <cmath>
 #include <cstdint>
 
 namespace protocodus::reboot {
@@ -163,6 +164,15 @@ public:
             return QuantizeGain(gain, 32);
         if (voice == Voice::Saw)
             return QuantizeGain(gain, 42);
+        if (voice == Voice::Tone) {
+            // The 5B's DAC steps 3 dB a volume step (ours, 1.1.3): a linear
+            // quantizer put Level 12 5 dB and velocity 30 12 dB under every
+            // other sound, so its step is the one nearest the gain in dB.
+            if (!(gain > 0.0))
+                return 0;
+            const int step = 15 + static_cast<int>(std::lround(20.0 * std::log10(gain) / 3.0));
+            return step < 1 ? (gain >= 1.0 / 15.0 ? 1 : 0) : step > 15 ? 15 : step;
+        }
         return QuantizeGain(gain, 15);
     }
 

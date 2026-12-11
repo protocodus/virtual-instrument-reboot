@@ -886,7 +886,8 @@ void Engine::ToDriver(int slot, int set) {
     p.full = p.chipFull;
     const double touch = 1.0 - velocity_ * (1.0 - n.velocity / 127.0);
     const double share = p.full ? 1.0 : level_ / 15.0 * touch;
-    p.env = share > 0.0 ? dsp::math::Min(15.0, 15.0 * volume / p.chipTop / share) : 0.0;
+    const double fraction = machines_[UnitOf(slot, set)].StepFraction(n.voice, volume, p.chipTop);
+    p.env = share > 0.0 ? dsp::math::Min(15.0, 15.0 * fraction / share) : 0.0;
     if (n.gate) {
         p.stage = Stage::Decay;
     } else {

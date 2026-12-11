@@ -77,9 +77,14 @@ public:
     static constexpr int kToneLength[kToneShapes] = { 2, 15, 62 };
     static constexpr int kTonePattern[kToneShapes] = { 1, 15, 31 };
     // Noise shapes: the pulses per cycle the key is set to (ours, above),
-    // and the pattern lengths the period must share no factor with.
+    // and the pattern lengths the period must share no factor with. Crackle
+    // masks the 17-bit pattern with the 5-bit one, so its period must miss
+    // 31 as well as 131071: a period of 31's multiple sampled the 5-bit
+    // pattern at one place every pulse, and the key fell silent or 30 dB
+    // down (1.1.3; F#0 on NTSC, five keys on PAL), as Rattle's 15841 and
+    // Growl's 465 already keep 31 out.
     static constexpr int kNoiseRate[kNoiseShapes] = { 32, 32, 511, 465, 511 };
-    static constexpr int kNoiseLength[kNoiseShapes] = { 131071, 131071, 511, 465, 15841 };
+    static constexpr std::int64_t kNoiseLength[kNoiseShapes] = { 131071, 131071LL * 31, 511, 465, 15841 };
     // Filter shapes: channel 2's pulses per cycle of the saw.
     // A saw of 64 pulses is in tune almost nowhere above the bass (BeatFor),
     // so the longest is 32.
@@ -173,7 +178,7 @@ private:
     // The whole period nearest `p` in pitch (DriverTypes.h, NearestCount)
     // that shares no factor with `length` (1: any): the nearest count, else
     // the nearer in pitch of the two a step further either side.
-    static std::int64_t Nearest(double p, int length) noexcept {
+    static std::int64_t Nearest(double p, std::int64_t length) noexcept {
         const std::int64_t n = NearestCount(p);
         if (length <= 1 || Gcd(n, length) == 1)
             return n;

@@ -21,6 +21,7 @@
 #include "HandheldDriver.h"
 
 #include <climits>
+#include <cmath>
 #include <cstdint>
 
 namespace protocodus::reboot {
@@ -261,6 +262,16 @@ public:
         case BoardKind::Computer: return ComputerDriver::QuantizeVolume(gain);
         default: return ConsoleDriver::QuantizeVolume(channel, voice, gain);
         }
+    }
+
+    // A volume step as a fraction of `top` in level: linear on every chip
+    // but the 5B, whose steps are 3 dB apart (QuantizeVolume's inverse).
+    [[nodiscard]] double StepFraction(Voice voice, int step, int top) const noexcept {
+        if (step <= 0 || top <= 0)
+            return 0.0;
+        if (kind_ == BoardKind::Console && voice == Voice::Tone)
+            return std::pow(10.0, 3.0 * (step - top) / 20.0);
+        return static_cast<double>(step) / top;
     }
 
     [[nodiscard]] bool PeriodFor(int channel, Voice voice, double hz, int shape, std::int64_t& period) const noexcept {
