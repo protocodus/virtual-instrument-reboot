@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Write the committed README demo phrases, Docs/audio/midi/<NN>-<slug>.mid.
 
-Eight of the twelve factory presets get a demo (README G3), one side of
+Eight of the 28 factory presets get a demo (README G3), one side of
 the instrument each across its three machines: the handheld's square lead
 and its arpeggio; the console's triangle bass, the cartridge saw and the
 disk unit's modulated wave; the computer's high-pass saw bass, its 4-bit
@@ -108,8 +108,8 @@ class Phrase:
                 + b"MTrk" + struct.pack(">I", len(track)) + track)
 
 
-def square_lead():
-    # A bright tune over a walking bass, both on the handheld's pulses.
+def pulse_lead():
+    # A bright tune over a walking bass, both on the default's doubled pulses.
     p = Phrase(132)
     p.line(0, [("E5", 0.5), ("G5", 0.5), ("A5", 1), ("G5", 0.5), ("E5", 0.5), ("D5", 1),
                ("C5", 0.5), ("D5", 0.5), ("E5", 0.5), ("G5", 0.5), ("E5", 2),
@@ -204,7 +204,7 @@ def metal_hits():
 
 # Slug and phrase of each demo's preset; the number is its place in the bank.
 DEMOS = [
-    ("square-lead", square_lead), ("pocket-arp", pocket_arp), ("triangle-bass", triangle_bass),
+    ("pulse-lead", pulse_lead), ("pocket-arp", pocket_arp), ("triangle-bass", triangle_bass),
     ("saw-lead", saw_lead), ("disk-organ", disk_organ), ("filter-bass", filter_bass), ("buzz-lead", buzz_lead),
     ("metal-hits", metal_hits),
 ]

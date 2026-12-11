@@ -17,7 +17,7 @@ this repository has no release.
 
 ## Audio demos
 
-Eight of the twelve factory presets, one side of the instrument each, each
+Eight of the 28 factory presets, one side of the instrument each, each
 playing a phrase written for it (`Tools/write_preset_midi.py`, committed in
 `Docs/audio/midi/`) through the shipping engine as the preset loads: on the
 handheld, a square lead with a delayed vibrato and an arpeggio on the
@@ -176,7 +176,7 @@ WAVs are rendered and committed by hand after a change that alters them.
   Bass, Buzz Lead, Grit Arp and Metal Hits. The computer joined before the
   first upload, so it takes no version of its own (owner, 2026-12-10): it
   ships in 1.0.1 with the fix below.
-- **Demos.** Eight of the twelve presets, across the three machines; Wave
+- **Demos.** Eight of the 28 presets, across the three machines; Wave
   Bass, Static Snare and Pulse Glide no longer have one.
 - Otherwise the handheld and the console are 0.11.2's, sample for sample
   apart from their level trims, measured again with the rest.
@@ -203,7 +203,7 @@ Envelope keeps two settings, Driver and Chip: Loop, which let the console's, the
 
 ### 0.10.0 — 2026-11-26 — six-board chords, intra-board voice packing, and chip/driver fixes
 
-Boards defaults to 6 (Disk Organ with it), so every one of the twelve sounds plays six-voice chords out of the box, while untouched boards rest at zero cost. A Poly chord now fills a machine's own channels before taking another unit, so Handheld Pulse dyads pair CH1 and CH2 on one unit (and Left/Right with Sides Spread), Console Pulse chords share one 2A03's nonlinear pulse DAC, Sunsoft 5B triads drive one cartridge's saturating amplifier together, and Namco 163 chords pack onto one multiplexer first; separate single-note phrases still rotate across units.
+Boards defaults to 6 (Disk Organ with it), so every one of the sounds plays six-voice chords out of the box, while untouched boards rest at zero cost. A Poly chord now fills a machine's own channels before taking another unit, so Handheld Pulse dyads pair CH1 and CH2 on one unit (and Left/Right with Sides Spread), Console Pulse chords share one 2A03's nonlinear pulse DAC, Sunsoft 5B triads drive one cartridge's saturating amplifier together, and Namco 163 chords pack onto one multiplexer first; separate single-note phrases still rotate across units.
 
 On the handheld, CGB `$FF76`/`$FF77` (`PCM12`/`PCM34`) read back the live digital channel nibbles (`0xFF` on DMG), `NRx2` zombie writes during the 64 Hz envelope clock's high phase (`divStep == 7`) reload the step timer (SameBoy), re-enabling a CMOS DAC clamps any remaining `50 us` floating turn-off tail instead of superposing onto the driven rail, and the DMG wave driver turns `NR30` off before active CH3 retriggers so rapid arpeggios never hit the 2-T-cycle Wave RAM corruption window. On the console, `$4015` tracks the 4-step frame interrupt and non-looping DMC sample-end interrupt flags, Namco 163 `$4800` auto-increment wraps `$7F -> $00`, and the disk unit's `$4088` modulation tables are exact zero-sum anti-symmetric sines folded across 1, 2 and 4 cycles with compensated depth so FM stays 1:1 harmonic up to C8 without counter drift.
 

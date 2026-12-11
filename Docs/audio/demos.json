@@ -1,0 +1,16 @@
+{
+  "instrument": "Reboot",
+  "sample_rate": 48000,
+  "block_frames": 256,
+  "seed": 20261017,
+  "demos": [
+    {"number": 1, "preset": "Pulse Lead", "file": "01-pulse-lead.wav", "seconds": 9.6818125, "peak_dbfs": -9.34166044},
+    {"number": 7, "preset": "Pocket Arp", "file": "07-pocket-arp.wav", "seconds": 10.45, "peak_dbfs": -17.7283714},
+    {"number": 12, "preset": "Triangle Bass", "file": "12-triangle-bass.wav", "seconds": 8.35, "peak_dbfs": -17.607707},
+    {"number": 16, "preset": "Saw Lead", "file": "16-saw-lead.wav", "seconds": 8.4375, "peak_dbfs": -19.0961013},
+    {"number": 21, "preset": "Disk Organ", "file": "21-disk-organ.wav", "seconds": 10.25, "peak_dbfs": -7.90937062},
+    {"number": 24, "preset": "Filter Bass", "file": "24-filter-bass.wav", "seconds": 10.2142917, "peak_dbfs": -19.486595},
+    {"number": 25, "preset": "Buzz Lead", "file": "25-buzz-lead.wav", "seconds": 9.9423125, "peak_dbfs": -21.3920417},
+    {"number": 28, "preset": "Metal Hits", "file": "28-metal-hits.wav", "seconds": 10.5, "peak_dbfs": -15.1365563}
+  ]
+}
