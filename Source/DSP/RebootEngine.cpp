@@ -942,11 +942,11 @@ void Engine::StepEnvelope(Program& p) const noexcept {
 
 // The pitch the set's driver asks of a unit at the nominal clock: a unit
 // whose crystal runs off plays as far off.
-double Engine::Pitch(const Slot& n, int set) const {
+double Engine::Pitch(const Slot& n, int set, bool vibrato) const {
     const Program& p = n.set[set];
     double semitones = n.key + transpose_ + (fine_ + tune_) / 100.0 + p.glide + bend_ * bendRange_;
     const double depth = vibratoDepth_ + 50.0 * wheel_;
-    if (depth > 0.0 && p.frames > vibratoDelay_)
+    if (vibrato && depth > 0.0 && p.frames > vibratoDelay_)
         semitones += depth / 100.0 * dsp::math::SinTurns(p.phase);
     return 440.0 * dsp::math::Exp2((semitones - 69.0) / 12.0);
 }
@@ -983,7 +983,10 @@ bool Engine::Compose(int slot, int set, ChannelSettings& s) const {
     if (m.PeriodFor(ch, n.voice, Pitch(n, set), s.shape, s.period))
         return true;
     s.period = n.started ? n.set[set].written.period : s.period;
-    return false;
+    // Only the vibrato's swing out of reach: the note holds its last period
+    // there and goes on sounding (1.1.3; it fell silent twice a cycle).
+    std::int64_t centre;
+    return n.started && m.PeriodFor(ch, n.voice, Pitch(n, set, false), s.shape, centre);
 }
 
 // Sends the set's unit the slot's settings as a start or a change; it
@@ -1005,13 +1008,17 @@ void Engine::Send(int slot, int set, const ChannelSettings& s, bool start) {
 // channel on another one. A bend must not steal another held note: if all
 // the fallbacks are busy, the note waits silently at its present slot until
 // the pitch or room changes. True when the note moved; the first set's
-// driver decides for both.
+// driver decides for both. The pitch it judges is the note's without the
+// vibrato (1.1.3): a vibrato about a part's lowest or highest reach moved
+// the note to the fallback and back twice a cycle (owner, 2026-12-11, A0
+// on the Famicom's pulse); its swing past the reach holds the last period
+// there instead (Compose).
 bool Engine::HandOff(int slot) {
     const Slot& n = slots_[slot];
     const int board = BoardOf(slot);
     const Machine& m = machines_[board];
     const int ch = Channel(slot);
-    const double hz = Pitch(n, 0);
+    const double hz = Pitch(n, 0, false);
     std::int64_t period;
     if (!n.fallback && m.PeriodFor(ch, n.voice, hz, shape_ % m.Shapes(ch, n.voice), period))
         return false;

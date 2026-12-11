@@ -21,6 +21,26 @@ above 20 Hz with no note held (a 1 s sweep in 1024-sample steps).
 - **Pin** still swells with the DC through its 5 Hz blocker, which is
   infrasonic.
 
+## 2026-12-11 — 1.1.3: vibrato across a pulse's high bits
+
+**Owner report** (2026-12-11): "console - pulse - shape 3, line, model 2 F1
+behaves weirldy, differnt than neighbouring notes"; "similar behaviour for
+A1, A2"; "seems it is vibrato - it disappears when i set deth to zero. why
+only certain notes are impacted?"
+
+- **Cause:** a held pulse note's vibrato that crosses a multiple of 256 in
+  its period writes $4003, which restarts the sequencer and the envelope
+  (NESdev, APU Pulse). F1's period is $500, A2's $3F8; a cycle measured by
+  its rising crossings came out up to 29 times its neighbours' (B0 150).
+  A0 and A1 swing past the pulse's reach and were handed to the triangle,
+  or silenced, twice a vibrato cycle.
+- **Chosen:** carry the high bits with the sweep unit, a technique of the
+  era's player routines (CarryHigh in ConsoleDriver.h), and judge hand-offs
+  on the pitch without its vibrato. Every cycle now stays within 28 % of
+  its neighbours' at 50 cents (the vibrato's own change); the demos are
+  unchanged. Kept: a trigger, or a step the driver's count of the sweep
+  unit cannot vouch for, still writes $4003.
+
 ## 2026-12-11 — 1.1.3: a sweep of every sound
 
 **Owner direction** (2026-12-11): "can you run all notes at 3 velocities,

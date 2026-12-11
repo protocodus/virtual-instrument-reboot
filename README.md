@@ -50,7 +50,7 @@ WAVs are rendered and committed by hand after a change that alters them.
 
 ## Version history
 
-### 1.1.3 — 2026-12-11 — Turning Bias no longer hums, and two sweep finds
+### 1.1.3 — 2026-12-11 — Turning Bias no longer hums, vibrato no longer clicks, and two sweep finds
 
 - **Bias glides.** A Bias change was one `$4011` write: the DMC's DC jumped,
   and the output's AC coupling (Line's 90 Hz or 37 Hz high-pass, Pin's
@@ -61,6 +61,20 @@ WAVs are rendered and committed by hand after a change that alters them.
   only the settled level is the console's. A Bias sweep with no note held
   falls from a peak of about -22 dBFS above 20 Hz to under -55 dBFS on
   either path. The settled sound and every demo are unchanged.
+- **Vibrato no longer clicks on a few keys.** A pulse's period is 11
+  bits, its top three in $4003, whose write also restarts the sequencer
+  and the envelope. A vibrato on a key whose period sits at a multiple of
+  256 (F1 at 1280, A2 at 1016, and B0, D1, D2, A3) crossed it twice a
+  cycle and restarted the note 5 to 6 times a second. A held note's high
+  bits now move through the sweep unit (ours, a player routine's
+  technique): low byte to $FF or $00, the sweep at shift 7 for one half
+  frame clocked by a $4017 write of $C0, the frame counter back to its
+  4-step sequence, the low byte. The extra half frame steps envelopes and
+  length counters a quarter frame early there. And a vibrato about a
+  part's reach (A0 on the Famicom pulse, A1's swing past $7FF) no longer
+  moves the note to the fallback and back, or drops out: the hand-off
+  judges the pitch without the vibrato, and the swing past the reach
+  holds the last period.
 - **Crackle has no dead keys.** It masks the 17-bit pattern with the 5-bit
   one, but its period only had to miss 131071, so a period of 31's
   multiple sampled the 5-bit pattern at one place every pulse: F#0 was

@@ -54,6 +54,7 @@ public:
         frameCycles_ = region_ == 1 ? 33248 : 29781;   // a frame, rounded up (Machine::FramePeriod)
         const std::int64_t reset = c.NextWriteCycle();
         sequenceStart_ = reset + ((reset & 1) == 0 ? 3 : 4);
+        halfBase_ = 0;
         for (int i = 0; i < 2; ++i) {
             sweeps_[i] = SweepCount {};
             sweeps_[i].ones = i == 0;
@@ -375,14 +376,68 @@ private:
     };
 
     // The half frames before `cycle`: the 4-step sequence's second and
-    // fourth steps (NESdev, APU Frame Counter), from its restart at Boot.
+    // fourth steps (NESdev, APU Frame Counter), from its last restart, after
+    // the `halfBase_` counted before it.
     [[nodiscard]] std::int64_t HalvesBefore(std::int64_t cycle) const noexcept {
         if (cycle <= sequenceStart_)
-            return 0;
+            return halfBase_;
         const nes::FrameSequence& f = nes::kFrame[region_][0];
         const std::int64_t into = cycle - sequenceStart_;
         const std::int64_t whole = into / f.length, rest = into % f.length;
-        return 2 * whole + (rest > f.at[1] ? 1 : 0) + (rest > f.at[3] ? 1 : 0);
+        return halfBase_ + 2 * whole + (rest > f.at[1] ? 1 : 0) + (rest > f.at[3] ? 1 : 0);
+    }
+
+    // A held note's period across a change of its high bits, without $4003
+    // and so without restarting its sequencer and envelope: a vibrato
+    // across them clicked and started the note again five or six times a
+    // second, on the few keys whose period sits at a multiple of 256 (F1,
+    // A2; owner, 2026-12-11). Ours (1.1.3), a player routine's technique
+    // (NESdev, APU Sweep; the sweep unit's period write does not touch the
+    // sequencer): the low byte to $FF (up) or $00 (down), the sweep enabled
+    // at P 0 and shift 7, adding (up) or negating, so its target is in the
+    // next high value whatever the low byte; a $4017 write of $C0, whose
+    // 5-step mode clocks a half frame at its restart; then the frame
+    // counter back to its 4-step sequence ($40, as Boot) and the sweep off.
+    // The restart clocks every unit's quarter and half frame once more: an
+    // envelope or a length counter steps a frame's quarter early there. A
+    // step the unit's count cannot vouch for (its divider not at 0, or a
+    // half frame of the sequence landing between the writes) falls back
+    // to $4003. False when it did.
+    bool CarryHigh(Console& c, int channel, std::int64_t period) noexcept {
+        if (shadow_[channel].sweepRegister != 0x08)
+            return false;
+        const std::uint16_t base = static_cast<std::uint16_t>(0x4000 + 4 * channel);
+        SweepCount& count = sweeps_[channel];
+        const int want = static_cast<int>((period >> 8) & 7);
+        for (int guard = 0; guard < 8 && (count.period >> 8) != want; ++guard) {
+            count.RunTo(c.NextWriteCycle(), *this);
+            if (count.divider != 0)
+                return false;
+            const bool up = want > (count.period >> 8);
+            const int from = count.period >> 8;
+            c.Write(base + 2, up ? 0xFF : 0x00);
+            count.period = (count.period & 0x700) | (up ? 0xFF : 0x00);
+            WriteSweep(c, channel, up ? 0x87 : 0x8F);
+            const std::int64_t w = c.NextWriteCycle();
+            const std::int64_t reset = w + ((w & 1) == 0 ? 3 : 4);
+            c.Write(0x4017, 0xC0);
+            for (SweepCount& k : sweeps_)
+                k.RunTo(reset, *this);
+            const std::int64_t halves = HalvesBefore(reset) + 1;
+            for (SweepCount& k : sweeps_) {
+                k.Clock();
+                k.half = halves;
+            }
+            halfBase_ = halves;
+            sequenceStart_ = reset;     // the 5-step sequence's first step is far off
+            const std::int64_t w2 = c.NextWriteCycle();
+            c.Write(0x4017, 0x40);
+            sequenceStart_ = w2 + ((w2 & 1) == 0 ? 3 : 4);
+            WriteSweep(c, channel, 0x08);
+            if ((count.period >> 8) != from + (up ? 1 : -1))
+                return false;
+        }
+        return (count.period >> 8) == want;
     }
 
     // A $4001 write: the unit counted to the cycle it lands on, then
@@ -553,13 +608,14 @@ private:
             if (restart || (s.period != sh.period && !sh.sweep)) {
                 SweepCount& count = sweeps_[channel];
                 count.RunTo(c.NextWriteCycle(), *this);
-                count.period = (count.period & 0x700) | static_cast<int>(s.period & 0xFF);
-                c.Write(base + 2, static_cast<std::uint8_t>(s.period & 0xFF));
                 // $4003 restarts the sequencer and the envelope: a driver
-                // writes it only on a trigger or when the high bits change
-                // (the click of a vibrato across them, and an envelope
-                // starting again there, are the chip's).
-                if (restart || (s.period >> 8) != (sh.period >> 8)) {
+                // writes it only on a trigger, and carries a held note's
+                // high bits with the sweep unit (CarryHigh, 1.1.3).
+                const bool high = restart || (s.period >> 8) != (sh.period >> 8);
+                const bool carried = !restart && high && CarryHigh(c, channel, s.period);
+                c.Write(base + 2, static_cast<std::uint8_t>(s.period & 0xFF));
+                count.period = (count.period & 0x700) | static_cast<int>(s.period & 0xFF);
+                if (high && !carried) {
                     count.RunTo(c.NextWriteCycle(), *this);
                     count.period = static_cast<int>(s.period & 0x7FF);
                     c.Write(base + 3, static_cast<std::uint8_t>(LengthBits(s) | ((s.period >> 8) & 7)));
@@ -790,7 +846,8 @@ private:
     SweepWatch watches_[2];
     int region_ = 0;
     std::int64_t frameCycles_ = 29781;
-    std::int64_t sequenceStart_ = 0;   // the frame counter's restart at Boot
+    std::int64_t sequenceStart_ = 0;   // the frame counter's last restart
+    std::int64_t halfBase_ = 0;        // the half frames before it
 };
 
 } // namespace protocodus::reboot

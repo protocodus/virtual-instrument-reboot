@@ -213,7 +213,7 @@ private:
     void ToDriver(int slot, int set);
     void FreeUnit(int slot, int set);
     void StepEnvelope(Program& p) const noexcept;
-    [[nodiscard]] double Pitch(const Slot& n, int set) const;
+    [[nodiscard]] double Pitch(const Slot& n, int set, bool vibrato = true) const;
     [[nodiscard]] double Gain(const Slot& n, int set) const noexcept;
     bool Compose(int slot, int set, ChannelSettings& s) const;
     void Send(int slot, int set, const ChannelSettings& s, bool start);

@@ -204,6 +204,50 @@ void TestPartitionAndDeterminism() {
 // DC's slow swell, which is the console's) a sweep stays far below the old
 // buzz, about 0.08 peak, on both paths and at every oversampling, and it
 // settles back to silence.
+// A vibrato across a pulse period's high bits, and about the pulse's lowest
+// reach, keeps the note's cycle whole (1.1.3; owner, 2026-12-11: F1, A1 and
+// A2 on the Famicom's pulse "behaves weirdly"): no cycle is more than 30 %
+// off its neighbours' mean, where $4003's restart made one up to 150 times.
+void TestVibratoAcrossHighBits() {
+    // A2's period 1016 (under $400), F1's 1280 ($500), A1's 2033 (by $7FF),
+    // A0's at the pulse's lowest reach, with the Famicom's pulse at 25 %.
+    for (int key : { 33, 41, 45, 57 }) {
+        for (int depth : { 20, 50 }) {
+            Controls c = Plain(static_cast<int>(BoardKind::Console), 0, 1);
+            c[kRevision] = 1;
+            c[kVibratoDepth] = depth;
+            auto e = Fresh(c);
+            const Audio a = Play(*e, { On(0, key) }, 96000);
+            const std::size_t from = 14400;
+            double mean = 0.0, power = 0.0;
+            for (std::size_t i = from; i < a.left.size(); ++i)
+                mean += a.left[i];
+            mean /= static_cast<double>(a.left.size() - from);
+            for (std::size_t i = from; i < a.left.size(); ++i)
+                power += (a.left[i] - mean) * (a.left[i] - mean);
+            const double rms = std::sqrt(power / static_cast<double>(a.left.size() - from));
+            std::vector<double> rises;
+            bool armed = false;
+            for (std::size_t i = from + 1; i < a.left.size(); ++i) {
+                if (armed && a.left[i - 1] < mean && a.left[i] >= mean) {
+                    armed = false;
+                    rises.push_back(static_cast<double>(i - 1) + (mean - a.left[i - 1]) / (a.left[i] - a.left[i - 1]));
+                }
+                if (a.left[i] < mean - 0.5 * rms)
+                    armed = true;
+            }
+            double worst = 0.0;
+            for (std::size_t k = 2; k + 1 < rises.size(); ++k) {
+                const double here = rises[k] - rises[k - 1];
+                const double around = 0.5 * ((rises[k - 1] - rises[k - 2]) + (rises[k + 1] - rises[k]));
+                worst = std::max(worst, std::fabs(here - around) / around);
+            }
+            Check(rms > 0.01 && rises.size() > 40 && worst < 0.3,
+                  "vibrato on key " + std::to_string(key) + " at " + std::to_string(depth) + " cents breaks a cycle (" + std::to_string(worst) + ")");
+        }
+    }
+}
+
 void TestBiasGlide() {
     for (int factor : { 1, 4 }) {
         for (int path : { 0, 1 }) {
@@ -2257,6 +2301,7 @@ int main() {
     TestPartitionAndDeterminism();
     TestTrimAutomationPartition();
     TestBiasGlide();
+    TestVibratoAcrossHighBits();
     TestPresets();
     TestSounds();
     TestReferenceLevel();
