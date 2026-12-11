@@ -13,7 +13,7 @@ int Round(double v) noexcept { return dsp::math::FloorToInt(v + 0.5); }
 bool Same(const ChannelSettings& a, const ChannelSettings& b) noexcept {
     return a.voice == b.voice && a.period == b.period && a.volume == b.volume && a.shape == b.shape && a.mod == b.mod
         && a.pace == b.pace && a.up == b.up && a.sweep == b.sweep && a.sweepPace == b.sweepPace
-        && a.spread == b.spread;
+        && a.spread == b.spread && a.centre == b.centre;
 }
 
 // Arp rate and Vibrato rate with Sync, in beats (quarter notes), in their
@@ -980,8 +980,11 @@ bool Engine::Compose(int slot, int set, ChannelSettings& s) const {
     } else {
         s.volume = m.QuantizeVolume(ch, n.voice, Gain(n, set));
     }
-    if (m.PeriodFor(ch, n.voice, Pitch(n, set), s.shape, s.period))
+    if (m.PeriodFor(ch, n.voice, Pitch(n, set), s.shape, s.period)) {
+        std::int64_t centre;
+        s.centre = m.PeriodFor(ch, n.voice, Pitch(n, set, false), s.shape, centre) ? centre : s.period;
         return true;
+    }
     s.period = n.started ? n.set[set].written.period : s.period;
     // Only the vibrato's swing out of reach: the note holds its last period
     // there and goes on sounding (1.1.3; it fell silent twice a cycle).

@@ -36,6 +36,11 @@ struct ChannelSettings {
     int sweep = 0;        // its sweep unit's pitch steps from the start: 1 to 7 a step's size (8 - its shift), + up, - down; 0 none
     int sweepPace = 0;    // the sweep's steps apart, 1 to 8 of the unit's own (a pace past the unit's last is its last)
     bool spread = false;  // the handheld's sides (NR51): pulse 1 left, pulse 2 right, the others both; else every channel both
+    // The period without the vibrato's swing, or -1 (1.1.3): where a chip
+    // cannot change a register range without a restart (the MMC5's high
+    // bits, the disk unit's and the Namco 163's wave folding), the range
+    // follows this and the swing past it holds at its edge.
+    std::int64_t centre = -1;
 };
 
 // A channel's own envelope unit, as a driver must know it to play it.

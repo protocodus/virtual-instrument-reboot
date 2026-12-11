@@ -520,7 +520,12 @@ private:
         Shadow& sh = shadow_[2];
         const int normShape = s.voice == Voice::Pulse ? (s.shape & 3) : (s.shape % kWaveCount);
         const int volume = Clamp(s.volume, 0, 3);
-        const bool needIsr = s.period > 2048;
+        // The mode follows the pitch without its vibrato (1.1.3): a swing
+        // across the channel's floor switched to the timer's steps and back,
+        // rewriting the wave RAM and restarting the channel twice a cycle
+        // (C1); in the channel's own mode the swing holds at its floor.
+        const bool needIsr = (s.centre >= 0 ? s.centre : s.period) > 2048;
+        const std::int64_t period = needIsr || s.period <= 2048 ? s.period : 2048;
         const WaveRamKind wantKind = needIsr ? WaveRamKind::AllMax
             : (s.voice == Voice::Pulse ? WaveRamKind::Pulse : WaveRamKind::Wave);
         const int wantRamShape = needIsr ? 0 : normShape;
@@ -552,11 +557,11 @@ private:
             if (trigger || wasIsr || volume != sh.volume)
                 h.Write(0xFF1C, Nr32Byte(volume));
             if (trigger || wasIsr || s.period != sh.period) {
-                const int x = 2048 - static_cast<int>(s.period);
+                const int x = 2048 - static_cast<int>(period);
                 h.Write(0xFF1D, static_cast<std::uint8_t>(x & 0xFF));
                 h.Write(0xFF1E, static_cast<std::uint8_t>((trigger ? 0x80 : 0x00) | ((x >> 8) & 7)));
             } else if (trigger) {
-                const int x = 2048 - static_cast<int>(s.period);
+                const int x = 2048 - static_cast<int>(period);
                 h.Write(0xFF1E, static_cast<std::uint8_t>(0x80 | ((x >> 8) & 7)));
             }
         } else {

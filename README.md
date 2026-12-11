@@ -75,6 +75,17 @@ WAVs are rendered and committed by hand after a change that alters them.
   moves the note to the fallback and back, or drops out: the hand-off
   judges the pitch without the vibrato, and the swing past the reach
   holds the last period.
+- **The same on the other chips.** Every chip's register ranges were
+  checked for a vibrato crossing one. B Pulse (MMC5) has no sweep unit, so
+  its $5003 restart is unavoidable: its high bits now follow the pitch
+  without the vibrato, and the swing past them holds at $xFF or $x00 (B0,
+  D1, F1, A1, D2, A2). D Disk and C Wave fold their wave at the top of
+  their frequency register and refolded it twice a cycle (D Disk A6, A7;
+  C Wave's highest keys); the handheld wave switched between its own
+  steps and the timer's at C1. Each now chooses its range by the pitch
+  without the vibrato and holds the swing at that range's edge. VRC6,
+  Namco 163's frequency, the handheld pulses and the computer's chips
+  write their pitch without a restart and were already clean.
 - **Crackle has no dead keys.** It masks the 17-bit pattern with the 5-bit
   one, but its period only had to miss 131071, so a period of 31's
   multiple sampled the 5-bit pattern at one place every pulse: F#0 was

@@ -531,6 +531,7 @@ private:
     }
 
     static int Clamp(int v, int lo, int hi) noexcept { return v < lo ? lo : v > hi ? hi : v; }
+    static std::int64_t Clamp64(std::int64_t v, std::int64_t lo, std::int64_t hi) noexcept { return v < lo ? lo : v > hi ? hi : v; }
 
     static void Took(Shadow& sh, const ChannelSettings& s, int control) noexcept {
         sh.control = control;
@@ -702,11 +703,20 @@ private:
             const int control = ((s.shape & 3) << 6) | ControlBits(s, volume);
             if (restart || control != sh.control)
                 c.Write(base, static_cast<std::uint8_t>(control));
-            if (restart || s.period != sh.period) {
-                c.Write(base + 2, static_cast<std::uint8_t>(s.period & 0xFF));
-                if (restart || (s.period >> 8) != (sh.period >> 8))
-                    c.Write(base + 3, static_cast<std::uint8_t>(LengthBits(s) | ((s.period >> 8) & 7)));
+            // The MMC5's pulses have no sweep unit to carry the high bits
+            // (CarryHigh), and $5003 restarts the note: ours (1.1.3), the
+            // high bits follow the pitch without its vibrato, and the swing
+            // past them holds at their edge, $xFF or $x00. A glide or a bend
+            // across them still writes $5003, as a driver must.
+            std::int64_t period = s.period;
+            if (s.centre >= 0 && (period >> 8) != (s.centre >> 8))
+                period = (s.centre & 0x700) | (period > s.centre ? 0xFF : 0x00);
+            if (restart || period != sh.regPitch) {
+                c.Write(base + 2, static_cast<std::uint8_t>(period & 0xFF));
+                if (restart || (period >> 8) != (sh.regPitch >> 8))
+                    c.Write(base + 3, static_cast<std::uint8_t>(LengthBits(s) | ((period >> 8) & 7)));
             }
+            sh.regPitch = period;
             Took(sh, s, control);
             return volume;
         }
@@ -715,9 +725,13 @@ private:
             // Channel k is the chip's channel 8 - k, registers at $78 - 8k.
             const int reg = 0x78 - 8 * k;
             const int baseLen = N163BaseLength();
-            const int mult = s.period > 2 * 0x3FFFF ? 4 : s.period > 0x3FFFF ? 2 : 1;
+            // The folding follows the pitch without its vibrato (1.1.3): a
+            // swing across $3FFFF refolded the wave twice a cycle; past
+            // the ceiling it holds there.
+            const std::int64_t fold = s.centre >= 0 ? s.centre : s.period;
+            const int mult = fold > 2 * 0x3FFFF ? 4 : fold > 0x3FFFF ? 2 : 1;
             const int length = baseLen / mult;
-            const std::int64_t freq = s.period / mult;
+            const std::int64_t freq = Clamp64(s.period / mult, 1, 0x3FFFF);
             const int shape = s.shape % kWaveCount;
             // The chip reads its RAM as it plays, so a held note takes a new
             // wave (or shorter wave length above single-cycle pitch) as written.
@@ -756,8 +770,12 @@ private:
         }
         case Console::kFds: {
             const int volume = Clamp(s.volume, 0, 32);
-            const int mult = s.period > 2 * 0xFFF ? 4 : s.period > 0xFFF ? 2 : 1;
-            const std::int64_t regPitch = s.period / mult;
+            // The folding follows the pitch without its vibrato (1.1.3): a
+            // swing across $FFF rewrote the wave and the modulation table
+            // twice a cycle (A6, A7); past the ceiling it holds there.
+            const std::int64_t folding = s.centre >= 0 ? s.centre : s.period;
+            const int mult = folding > 2 * 0xFFF ? 4 : folding > 0xFFF ? 2 : 1;
+            const std::int64_t regPitch = Clamp64(s.period / mult, 1, 0xFFF);
             const int shape = s.shape % kWaveCount;
             // The wave is writable while $4089 holds the output (NESdev), so
             // a held note takes a new wave (or multi-cycle octave table).
