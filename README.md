@@ -803,10 +803,10 @@ machine blackbox.
 | Board | Handheld, Console, Computer | the machine |
 | Revision | per board (above) | the machine's model |
 | Expansion | none, A to E | the Famicom's cartridge chip |
-| Expansion channels | 1 to 8 | how many channels expansion C runs |
+| Channels | 1 to 8 | how many channels expansion C (the Namco 163) runs |
 | Bias | 0 to 127 | the console's held DMC level |
 | Path | Pin, Line | the chips' DACs and mixer, or the machine's output stage |
-| Boards | 1 to 8 | the machines played at once |
+| Instances | 1 to 8 | the machines played at once |
 | Part, Shape | per board | the channels the voice plays, and their duty, wave or noise mode |
 | Level, Sustain | 0 to 15 | the chip's volume steps, and the held share of them |
 | Attack, Decay, Release | 0 to 5000 ms | the envelope's times, without Sync |
