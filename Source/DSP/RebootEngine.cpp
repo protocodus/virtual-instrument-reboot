@@ -68,7 +68,8 @@ void Engine::SetControls(const Controls& raw) {
     }
     if (c.value == controls_.value)
         return;
-    retryPitch_ |= c[kTranspose] != controls_[kTranspose] || c[kFine] != controls_[kFine]
+    // On the Computer, even Shape changes a tone's range of pitches.
+    retryPitch_ |= c[kTranspose] != controls_[kTranspose] || c[kFine] != controls_[kFine] || c[kShape] != controls_[kShape]
         || c[kBendRange] != controls_[kBendRange] || c[kPolyChannels] != controls_[kPolyChannels];
     controls_ = c;
     Apply(false);
@@ -577,7 +578,12 @@ int Engine::StartNote(int key, int velocity, bool maySteal) {
         return -1;
     Slot probe;
     probe.key = key;
-    const double hz = Pitch(probe, 0);
+    // A detached Mono glide starts on the last note's pitch. Choosing a
+    // channel for the destination here can wrap a pulse's first period
+    // before the next driver frame hands it off to the wave or triangle.
+    if (glideIn_ && glideFrames_ > 0)
+        probe.set[0].glide = monoKey_ + monoGlide_[0] - key;
+    double hz = Pitch(probe, 0);
     const auto reaches = [&](const Part& p) {
         std::int64_t period = 0;
         return p.count > 0 && m.PeriodFor(p.first, p.voice, hz, shape_ % m.Shapes(p.first, p.voice), period);
@@ -589,7 +595,14 @@ int Engine::StartNote(int key, int velocity, bool maySteal) {
     // the handheld's two pulses and wave so).
     Part parts[Machine::kParts + 1];
     int count = 0;
-    const bool fallback = !reaches(chosen);
+    bool fallback = !reaches(chosen);
+    if (fallback && probe.set[0].glide != 0.0 && !reaches(m.FallbackOf(chosen))) {
+        // A pitch edit since the last note can put the start beyond both
+        // channels. Reserve one for the destination while the glide runs.
+        probe.set[0].glide = 0.0;
+        hz = Pitch(probe, 0);
+        fallback = !reaches(chosen);
+    }
     const Part first = fallback ? m.FallbackOf(chosen) : chosen;
     if (reaches(first))
         parts[count++] = first;
@@ -652,7 +665,14 @@ int Engine::StartNote(int key, int velocity, bool maySteal) {
         }
         BeginChip(best, set);
         ChannelSettings s;
-        Compose(best, set, s);
+        if (!Compose(best, set, s)) {
+            // The start is outside the chosen channel's register range
+            // (the two sets' glides can also be one driver tick apart).
+            // Hold a legal period in silence until this set comes in range.
+            (void)m.PeriodFor(Channel(best), n.voice, hz, s.shape, s.period);
+            s.volume = 0;
+            s.pace = 0;
+        }
         Send(best, set, s, true);
     }
     n.started = true;
@@ -1052,7 +1072,14 @@ bool Engine::HandOff(int slot) {
                 if (p.chip && machines_[UnitOf(next, set)].EnvelopeOf(c).paces == 0)
                     ToDriver(next, set);
                 ChannelSettings s;
-                Compose(next, set, s);
+                if (!Compose(next, set, s)) {
+                    // The other set may still be one tick short of the
+                    // new channel's range. Its old channel's period need
+                    // not be valid here.
+                    s.period = period;
+                    s.volume = 0;
+                    s.pace = 0;
+                }
                 Send(next, set, s, true);
             }
             return true;

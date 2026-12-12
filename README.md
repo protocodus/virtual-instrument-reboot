@@ -17,28 +17,25 @@ this repository has no release.
 
 ## Audio demos
 
-Eight of the 28 factory presets, one side of the instrument each, each
-playing a phrase written for it (`Tools/write_preset_midi.py`, committed in
-`Docs/audio/midi/`) through the shipping engine as the preset loads: on the
-handheld, a square lead with a delayed vibrato and an arpeggio on the
-Color's pulse whose every step starts the envelope again; on the console,
-the triangle's bass, the VRC6's sawtooth and the disk unit's modulated wave
-on six consoles; on the computer, a bass on the saw its high-pass makes
-from two beating timers, a lead on its 4-bit pattern's buzz and its noise
-struck as a kit.
+These eight demos use the factory presets as they load. Pulse Lead opens
+with two consoles playing a quarter-duty pulse with delayed vibrato.
+Pocket Arp plays the handheld's pulse. The next three explore the console's
+triangle, the VRC6 sawtooth and the disk unit's modulated wave. The last
+three use the computer's high-pass filter, 4-bit pattern and noise.
+`Tools/write_preset_midi.py` generates the phrases in `Docs/audio/midi/`.
 
 <!-- audio-demos-begin -->
 
 | # | Preset | Demo | Length | Peak |
 | --- | --- | --- | --- | --- |
-| 1 | Square Lead | [01-square-lead.wav](Docs/audio/01-square-lead.wav) | 9.7 s | -11.7 dBFS |
-| 3 | Pocket Arp | [03-pocket-arp.wav](Docs/audio/03-pocket-arp.wav) | 10.4 s | -17.7 dBFS |
-| 5 | Triangle Bass | [05-triangle-bass.wav](Docs/audio/05-triangle-bass.wav) | 8.3 s | -17.6 dBFS |
-| 7 | Saw Lead | [07-saw-lead.wav](Docs/audio/07-saw-lead.wav) | 8.4 s | -19.1 dBFS |
-| 8 | Disk Organ | [08-disk-organ.wav](Docs/audio/08-disk-organ.wav) | 10.2 s | -7.9 dBFS |
-| 9 | Filter Bass | [09-filter-bass.wav](Docs/audio/09-filter-bass.wav) | 10.2 s | -19.5 dBFS |
-| 10 | Buzz Lead | [10-buzz-lead.wav](Docs/audio/10-buzz-lead.wav) | 9.9 s | -21.4 dBFS |
-| 12 | Metal Hits | [12-metal-hits.wav](Docs/audio/12-metal-hits.wav) | 10.5 s | -15.1 dBFS |
+| 1 | Pulse Lead | [01-pulse-lead.wav](Docs/audio/01-pulse-lead.wav) | 9.7 s | -9.3 dBFS |
+| 7 | Pocket Arp | [07-pocket-arp.wav](Docs/audio/07-pocket-arp.wav) | 10.4 s | -17.7 dBFS |
+| 12 | Triangle Bass | [12-triangle-bass.wav](Docs/audio/12-triangle-bass.wav) | 8.3 s | -17.6 dBFS |
+| 16 | Saw Lead | [16-saw-lead.wav](Docs/audio/16-saw-lead.wav) | 8.4 s | -19.1 dBFS |
+| 21 | Disk Organ | [21-disk-organ.wav](Docs/audio/21-disk-organ.wav) | 10.2 s | -7.9 dBFS |
+| 24 | Filter Bass | [24-filter-bass.wav](Docs/audio/24-filter-bass.wav) | 10.2 s | -19.5 dBFS |
+| 25 | Buzz Lead | [25-buzz-lead.wav](Docs/audio/25-buzz-lead.wav) | 9.9 s | -21.4 dBFS |
+| 28 | Metal Hits | [28-metal-hits.wav](Docs/audio/28-metal-hits.wav) | 10.5 s | -15.1 dBFS |
 
 <!-- audio-demos-end -->
 
@@ -49,6 +46,18 @@ Tools/update_readme_blocks.py demos --readme README.md --manifest
 WAVs are rendered and committed by hand after a change that alters them.
 
 ## Version history
+
+### 1.1.4 — 2026-12-12 — Mono glide across the pulse range
+
+- **Detached Mono notes start the glide on the right channel.** Playing
+  Pulse Glide from MIDI 32 to 60 could briefly sound a high whistle as
+  the pulse register wrapped. A glide starting below the pulse's range
+  now begins on the console's triangle or the handheld's wave channel.
+  If a pitch edit puts the starting note below both channels, the glide
+  stays quiet until it enters range.
+- **Computer Tone responds to Shape on held keys.** A low note beyond
+  the square's range now sounds as soon as the player selects a shape
+  that can reach it.
 
 ### 1.1.3 — 2026-12-11 — Turning Bias no longer hums, vibrato no longer clicks, and two sweep finds
 

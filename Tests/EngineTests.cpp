@@ -751,6 +751,42 @@ void TestLegatoRange() {
     }
 }
 
+// Detached Mono notes must choose a channel for the pitch the glide
+// starts on, in either direction across the pulse's register limit.
+void TestDetachedGlideRange() {
+    for (int board : { 0, 1 }) {
+        Controls c = kPresets[9].ToControls(); // Pulse Glide
+        c[kBoard] = board;
+        c[kBoards] = 1;
+        const auto e = Fresh(c, 48000, 2);
+        for (int low : { 32, 60 }) {
+            const int next = low == 32 ? 60 : 32;
+            e->Reset();
+            Play(*e, { On(0, low, 110), Off(24000, low) }, 50600);
+            e->NoteOn(next, 110);
+            const std::string which = "detached glide, board " + std::to_string(board) + ", from " + std::to_string(low);
+            Check(e->Sounding() == 1 && e->HoldingAt(0, 2).busy == (low == 32), which + ": wrong starting channel");
+            const Audio a = Play(*e, {}, 24000);
+            Check(e->Sounding() == 1 && e->HoldingAt(0, 2).busy == (next == 32), which + ": wrong final channel");
+            Check(Finite(a) && Rms(a.left, 9600, 24000) > 0.001 && Rms(a.right, 9600, 24000) > 0.001,
+                  which + ": did not reach the new note on both sets");
+        }
+    }
+    // Transpose can put the previous key below both channels after its
+    // release. The glide must still bring the new key into range.
+    Controls c = Plain(1);
+    c[kMode] = 1;
+    c[kGlide] = 250;
+    const auto e = Fresh(c);
+    Play(*e, { On(0, 21), Off(24000, 21) }, 96000);
+    c[kTranspose] = -12;
+    e->SetControls(c);
+    const Audio a = Play(*e, { On(0, 81) }, 48000);
+    Check(Rms(a.left, 500, 1400) < 1.0e-5, "detached glide: an out-of-range start wrapped the period");
+    Check(std::fabs(Cents(Measure(a.left, 440.0, 48000, 24000, 48000), 440.0)) < 8.0,
+          "detached glide: an out-of-range start lost the destination");
+}
+
 // Selecting Arp over an existing chord starts on its lowest key. If that
 // pitch is below even the triangle's register floor, later steps still play.
 void TestPolyRange() {
@@ -859,6 +895,20 @@ void TestHeldPitchRecovery() {
                       "held A0: mode " + std::to_string(mode) + ", pitch source " + std::to_string(move) + ", Hz " + std::to_string(hz));
             }
         }
+    }
+    // The Computer's square has a higher floor than its buzz. A Shape
+    // change alone can put a pending key back within register range.
+    for (int mode : { 0, 1 }) {
+        Controls c = Plain(2, 0, 0);
+        c[kMode] = mode;
+        const auto e = Fresh(c);
+        Play(*e, { On(0, 3) }, 9600);
+        Check(e->Sounding() == 0, "Computer: the square played an out-of-range key");
+        c[kShape] = 1;
+        e->SetControls(c);
+        const Audio buzz = Play(*e, {}, 24000);
+        Check(e->Sounding() == 1 && Rms(buzz.left, 4800, 24000) > 0.001,
+              "Computer: a held key did not recover on changing Shape");
     }
     // A0 starts below the triangle's reach. When a bend brings it back,
     // its pending onset must wait for the only channel, already playing A2.
@@ -2314,6 +2364,7 @@ int main() {
     TestMonoRetrigger();
     TestDoubleSpread();
     TestLegatoRange();
+    TestDetachedGlideRange();
     TestPolyRange();
     TestInactiveMachineControls();
     TestHeldPitchRecovery();
