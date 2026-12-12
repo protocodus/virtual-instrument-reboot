@@ -120,6 +120,9 @@ public:
     [[nodiscard]] double Trim() const noexcept { return trimRamp_.target; }
     // Notes holding a channel, released ones included.
     [[nodiscard]] int Sounding() const noexcept;
+    // Current driver vibrato of the newest gated note, before pitch
+    // quantization. Double follows its first machine. Zero when idle.
+    [[nodiscard]] double VibratoSemitones() const noexcept;
     // What channel `channel` of the first set's machine `board` holds.
     struct Holding {
         bool busy;
@@ -213,6 +216,7 @@ private:
     void ToDriver(int slot, int set);
     void FreeUnit(int slot, int set);
     void StepEnvelope(Program& p) const noexcept;
+    [[nodiscard]] double VibratoOffset(const Program& p) const noexcept;
     [[nodiscard]] double Pitch(const Slot& n, int set, bool vibrato = true) const;
     [[nodiscard]] double Gain(const Slot& n, int set) const noexcept;
     bool Compose(int slot, int set, ChannelSettings& s) const;

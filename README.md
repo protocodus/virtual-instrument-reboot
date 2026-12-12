@@ -59,6 +59,11 @@ WAVs are rendered and committed by hand after a change that alters them.
   the square's range now sounds as soon as the player selects a shape
   that can reach it.
 
+- `Engine::VibratoSemitones()` reports the latest gated note's stepped
+  vibrato before the chip rounds its pitch. The Rack adapter uses this
+  for Vibrato CV Out. Releasing a key returns control to the last held
+  note. The output is zero when no gate remains open.
+
 ### 1.1.3 — 2026-12-11 — Turning Bias no longer hums, vibrato no longer clicks, and two sweep finds
 
 - **Bias glides.** A Bias change was one `$4011` write: the DMC's DC jumped,

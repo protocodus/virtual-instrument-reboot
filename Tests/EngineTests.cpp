@@ -204,6 +204,37 @@ void TestPartitionAndDeterminism() {
 // DC's slow swell, which is the console's) a sweep stays far below the old
 // buzz, about 0.08 peak, on both paths and at every oversampling, and it
 // settles back to silence.
+void TestVibratoReadout() {
+    Controls c = Plain(static_cast<int>(BoardKind::Console));
+    c[kMode] = 0;
+    c[kBoards] = 2;
+    c[kVibratoDelay] = 100;
+    c[kVibratoDepth] = 100;
+    c[kVibratoRate] = 4;
+    auto e = Fresh(c);
+    Check(e->VibratoSemitones() == 0.0, "vibrato before note");
+    Play(*e, { On(0, 60) }, 3000);
+    Check(e->VibratoSemitones() == 0.0, "vibrato before delay");
+    Play(*e, {}, 4800);
+    const double first = e->VibratoSemitones();
+    Check(first > 0.8 && first <= 1.0, "vibrato after delay");
+    e->SetWheel(1.0);
+    Check(std::fabs(e->VibratoSemitones() - 1.5 * first) < 1e-10, "wheel depth on vibrato");
+    Play(*e, { On(0, 67) }, 64);
+    Check(e->VibratoSemitones() == 0.0, "new note has its own delay");
+    e->NoteOff(67);
+    Check(e->VibratoSemitones() > 1.2, "resume older note's vibrato");
+    e->SetSustain(true);
+    e->NoteOff(60);
+    Play(*e, {}, 6000);
+    Check(e->VibratoSemitones() < -1.2, "bipolar vibrato during pedal hold");
+    e->SetSustain(false);
+    Check(e->VibratoSemitones() == 0.0, "release tail leaked vibrato");
+    Play(*e, { On(0, 60) }, 7800);
+    e->Reset();
+    Check(e->VibratoSemitones() == 0.0, "vibrato after reset");
+}
+
 // A vibrato across a pulse period's high bits, and about the pulse's lowest
 // reach, keeps the note's cycle whole (1.1.3; owner, 2026-12-11: F1, A1 and
 // A2 on the Famicom's pulse "behaves weirdly"): no cycle is more than 30 %
@@ -2351,6 +2382,7 @@ int main() {
     TestPartitionAndDeterminism();
     TestTrimAutomationPartition();
     TestBiasGlide();
+    TestVibratoReadout();
     TestVibratoAcrossHighBits();
     TestPresets();
     TestSounds();

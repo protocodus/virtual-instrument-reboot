@@ -472,6 +472,15 @@ int Engine::Sounding() const noexcept {
     return n;
 }
 
+double Engine::VibratoSemitones() const noexcept {
+    const Slot* newest = nullptr;
+    for (const Slot& s : slots_) {
+        if (s.busy && s.started && s.gate && !s.set[0].ended && (!newest || s.age > newest->age))
+            newest = &s;
+    }
+    return newest ? VibratoOffset(newest->set[0]) : 0.0;
+}
+
 // A key that was just added to held_.
 void Engine::Strike(Key& note) {
     const int key = note.key, velocity = note.velocity;
@@ -960,14 +969,20 @@ void Engine::StepEnvelope(Program& p) const noexcept {
     Settle(p);
 }
 
+double Engine::VibratoOffset(const Program& p) const noexcept {
+    const double depth = vibratoDepth_ + 50.0 * wheel_;
+    if (depth > 0.0 && p.frames > vibratoDelay_)
+        return depth / 100.0 * dsp::math::SinTurns(p.phase);
+    return 0.0;
+}
+
 // The pitch the set's driver asks of a unit at the nominal clock: a unit
 // whose crystal runs off plays as far off.
 double Engine::Pitch(const Slot& n, int set, bool vibrato) const {
     const Program& p = n.set[set];
     double semitones = n.key + transpose_ + (fine_ + tune_) / 100.0 + p.glide + bend_ * bendRange_;
-    const double depth = vibratoDepth_ + 50.0 * wheel_;
-    if (vibrato && depth > 0.0 && p.frames > vibratoDelay_)
-        semitones += depth / 100.0 * dsp::math::SinTurns(p.phase);
+    if (vibrato)
+        semitones += VibratoOffset(p);
     return 440.0 * dsp::math::Exp2((semitones - 69.0) / 12.0);
 }
 
