@@ -32,6 +32,7 @@
 
 #include "../Boards/Computer.h"
 #include "DriverTypes.h"
+#include "ProtocodusDSP/Timing/RationalClock.h"
 
 #include <cstdint>
 #include <initializer_list>
@@ -180,13 +181,13 @@ private:
     // the nearer in pitch of the two a step further either side.
     static std::int64_t Nearest(double p, std::int64_t length) noexcept {
         const std::int64_t n = NearestCount(p);
-        if (length <= 1 || Gcd(n, length) == 1)
+        if (length <= 1 || dsp::timing::Gcd64(n, length) == 1)
             return n;
         for (std::int64_t step = 1; step < 64; ++step) {
             std::int64_t best = 0;
             double bestRatio = 0.0;
             for (const std::int64_t q : { n - step, n + step }) {
-                if (q < 1 || Gcd(q, length) != 1)
+                if (q < 1 || dsp::timing::Gcd64(q, length) != 1)
                     continue;
                 const double ratio = static_cast<double>(q) > p ? static_cast<double>(q) / p : p / static_cast<double>(q);
                 if (best == 0 || ratio < bestRatio)
@@ -196,15 +197,6 @@ private:
                 return best;
         }
         return n;
-    }
-
-    static std::int64_t Gcd(std::int64_t a, std::int64_t b) noexcept {
-        while (b != 0) {
-            const std::int64_t t = a % b;
-            a = b;
-            b = t;
-        }
-        return a;
     }
 
     // Channel 2's period P and channel 4's P + d, as both pairs' N in

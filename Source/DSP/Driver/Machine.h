@@ -20,8 +20,9 @@
 #include "DriverTypes.h"
 #include "HandheldDriver.h"
 
+#include "ProtocodusDSP/Math/FastMath.h"
+
 #include <climits>
-#include <cmath>
 #include <cstdint>
 
 namespace protocodus::reboot {
@@ -270,7 +271,7 @@ public:
         if (step <= 0 || top <= 0)
             return 0.0;
         if (kind_ == BoardKind::Console && voice == Voice::Tone)
-            return std::pow(10.0, 3.0 * (step - top) / 20.0);
+            return dsp::math::DecibelsToGain(3.0 * static_cast<double>(step - top));
         return static_cast<double>(step) / top;
     }
 

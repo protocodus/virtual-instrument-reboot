@@ -53,8 +53,7 @@ public:
     // The state after `x` has stood at the input for ever: TDF-II steady state
     // z1 = b1 * x - a1 * y_ss, where y_ss = 0 for high-pass and x otherwise.
     void Settle(double x) noexcept {
-        const double y = kind_ == Kind::HighPass ? 0.0 : x;
-        section_.z1 = dsp::math::FlushDenormal(section_.b1 * x - section_.a1 * y);
+        section_.Settle(x);
     }
 
     double Process(double x) noexcept { return section_.Process(x); }
@@ -66,7 +65,7 @@ private:
     dsp::filters::OnePoleSection section_;
 };
 
-// Stereo pair of FirstOrder sections backed by ProtocodusDSP OnePoleSection.
+// Stereo pair of FirstOrder sections backed by ProtocodusDSP OnePoleSectionPair.
 class FirstOrderPair {
 public:
     void Design(FirstOrder::Kind kind, double cornerHz, double sampleRate) noexcept {
@@ -74,31 +73,34 @@ public:
     }
 
     void Design(FirstOrder::Kind kind, double leftCornerHz, double rightCornerHz, double sampleRate) noexcept {
-        sections_[0].Design(kind, leftCornerHz, sampleRate);
-        sections_[1].Design(kind, rightCornerHz, sampleRate);
+        if (kind == FirstOrder::Kind::HighPass)
+            pair_.SetHighPass(sampleRate, leftCornerHz, rightCornerHz);
+        else if (kind == FirstOrder::Kind::LowPass)
+            pair_.SetLowPass(sampleRate, leftCornerHz, rightCornerHz);
+        else
+            pair_.SetUnity();
     }
 
-    void SetCoefficients(FirstOrder::Kind kind, const FirstOrder::Coefficients& c) noexcept {
-        sections_[0].SetCoefficients(kind, c);
-        sections_[1].SetCoefficients(kind, c);
+    void SetCoefficients(FirstOrder::Kind, const FirstOrder::Coefficients& c) noexcept {
+        dsp::filters::OnePoleSection s;
+        s.SetCoefficients(c.b0, c.b1, c.a1);
+        pair_.SetCoefficients(s);
     }
 
     void Reset() noexcept {
-        sections_[0].Reset();
-        sections_[1].Reset();
+        pair_.Reset();
     }
 
     void Settle(double left, double right) noexcept {
-        sections_[0].Settle(left);
-        sections_[1].Settle(right);
+        pair_.Settle(dsp::math::Double2::Of(left, right));
     }
 
     dsp::math::Double2 Process(dsp::math::Double2 x) noexcept {
-        return dsp::math::Double2::Of(sections_[0].Process(x[0]), sections_[1].Process(x[1]));
+        return pair_.Process(x);
     }
 
 private:
-    FirstOrder sections_[2];
+    dsp::filters::OnePoleSectionPair pair_;
 };
 
 // Pan Docs, Audio details, Obscure Behavior: out = in - capacitor;

@@ -26,7 +26,9 @@
 #include "DriverTypes.h"
 #include "Waves.h"
 
-#include <cmath>
+#include "ProtocodusDSP/Math/Builtins.h"
+#include "ProtocodusDSP/Math/FastMath.h"
+
 #include <cstdint>
 
 namespace protocodus::reboot {
@@ -171,7 +173,7 @@ public:
             // other sound, so its step is the one nearest the gain in dB.
             if (!(gain > 0.0))
                 return 0;
-            const int step = 15 + static_cast<int>(std::lround(20.0 * std::log10(gain) / 3.0));
+            const int step = 15 + static_cast<int>(dsp::math::Lround(dsp::math::GainToDecibels(gain) / 3.0));
             return step < 1 ? (gain >= 1.0 / 15.0 ? 1 : 0) : step > 15 ? 15 : step;
         }
         return QuantizeGain(gain, 15);

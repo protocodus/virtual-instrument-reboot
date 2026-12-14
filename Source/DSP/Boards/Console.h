@@ -518,7 +518,7 @@ private:
         const double h = static_cast<double>(kGlideFrames) / rate_;
         biasGlideRate_ += h * (-2.0 * kGlideOmega * biasGlideRate_ - kGlideOmega * kGlideOmega * biasGlide_);
         biasGlide_ += h * biasGlideRate_;
-        if (std::abs(biasGlide_) < 1.0e-4 && std::abs(biasGlideRate_) < 1.0e-2)
+        if (dsp::math::Abs(biasGlide_) < 1.0e-4 && dsp::math::Abs(biasGlideRate_) < 1.0e-2)
             biasGlide_ = biasGlideRate_ = 0.0;
         ApuChanged(cycle);
     }

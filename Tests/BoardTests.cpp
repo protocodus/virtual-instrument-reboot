@@ -596,9 +596,11 @@ void TestKernels() {
     }
 
     const auto halfResponse = [](double f) {
+        constexpr std::size_t n = protocodus::dsp::oversampling::kKaiser67Beta10Taps.size();
         double h = 0.5;
-        for (int k = 0; k < halfband::kSideTaps; ++k)
-            h += 2.0 * halfband::kSide[k] * std::cos(2.0 * 3.141592653589793 * f * (2 * k + 1));
+        for (std::size_t k = 0; k < n; ++k)
+            h += 2.0 * protocodus::dsp::oversampling::kKaiser67Beta10Taps[n - 1 - k]
+                 * std::cos(2.0 * 3.141592653589793 * f * static_cast<double>(2 * k + 1));
         return 20.0 * std::log10(std::fabs(h) + 1.0e-30);
     };
     // Flat to 0.2 of the stage's input rate, at least 98 dB down from 0.3
