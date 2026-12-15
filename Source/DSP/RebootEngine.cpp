@@ -8,8 +8,6 @@ namespace protocodus::reboot {
 
 namespace {
 
-int Round(double v) noexcept { return dsp::math::FloorToInt(v + 0.5); }
-
 bool Same(const ChannelSettings& a, const ChannelSettings& b) noexcept {
     return a.voice == b.voice && a.period == b.period && a.volume == b.volume && a.shape == b.shape && a.mod == b.mod
         && a.pace == b.pace && a.up == b.up && a.sweep == b.sweep && a.sweepPace == b.sweepPace
@@ -28,7 +26,7 @@ constexpr double kEnvelopeBeats[8] = { 0.0, 1.0 / 16.0, 1.0 / 8.0, 1.0 / 4.0, 1.
 
 // The pace code whose step is nearest `cycles`, within the unit's.
 int PaceFor(double cycles, const EnvelopeUnit& unit) noexcept {
-    return dsp::math::Clamp(Round(cycles / unit.cycles), 1, unit.paces);
+    return dsp::math::Clamp(dsp::math::RoundToInt(cycles / unit.cycles), 1, unit.paces);
 }
 
 } // namespace
@@ -37,7 +35,7 @@ void Engine::Prepare(double sampleRate, int oversampling) {
     // A rate no host runs at (none, NaN, absurd) is taken as 48 kHz.
     if (!(sampleRate >= 8000.0 && sampleRate <= 768000.0))
         sampleRate = 48000.0;
-    rate_ = Round(sampleRate);
+    rate_ = dsp::math::RoundToInt(sampleRate);
     oversampling_ = oversampling >= 8 ? 8 : oversampling >= 4 ? 4 : oversampling >= 2 ? 2 : 1;
     while (oversampling_ > 1 && rate_ * oversampling_ > kMaxInternalRate)
         oversampling_ /= 2;
@@ -86,54 +84,54 @@ void Engine::Apply(bool forceReset) {
     const int oldEnvelope = envelope_;
     const bool wasSync = sync_;
     const Controls& c = controls_;
-    mode_ = dsp::math::Clamp(Round(c[kMode]), 0, 2);
-    arpRate_ = dsp::math::Clamp(Round(c[kArpRate]), 1, 8);
-    bendRange_ = dsp::math::Clamp(Round(c[kBendRange]), 0, 12);
+    mode_ = dsp::math::Clamp(dsp::math::RoundToInt(c[kMode]), 0, 2);
+    arpRate_ = dsp::math::Clamp(dsp::math::RoundToInt(c[kArpRate]), 1, 8);
+    bendRange_ = dsp::math::Clamp(dsp::math::RoundToInt(c[kBendRange]), 0, 12);
     vibratoDepth_ = c[kVibratoDepth];
     velocity_ = c[kVelocity];
     double_ = c[kDouble] >= 0.5;
     detune_ = c[kDetune];
     chip_ = c[kPolyChannels] >= 0.5;
-    arpOrder_ = dsp::math::Clamp(Round(c[kArpOrder]), 0, 3);
+    arpOrder_ = dsp::math::Clamp(dsp::math::RoundToInt(c[kArpOrder]), 0, 3);
     arpRetrigger_ = c[kArpRetrigger] >= 0.5;
-    envelope_ = dsp::math::Clamp(Round(c[kEnvelope]), 0, 1);
-    sweep_ = dsp::math::Clamp(Round(c[kSweep]), -7, 7);
-    sweepPace_ = dsp::math::Clamp(Round(c[kSweepPace]), 1, 8);
+    envelope_ = dsp::math::Clamp(dsp::math::RoundToInt(c[kEnvelope]), 0, 1);
+    sweep_ = dsp::math::Clamp(dsp::math::RoundToInt(c[kSweep]), -7, 7);
+    sweepPace_ = dsp::math::Clamp(dsp::math::RoundToInt(c[kSweepPace]), 1, 8);
     // Double wins over Spread (1.1.2): Double folds each set to one side,
     // which would sum Spread's left and right pulses back together at half
     // their level, a 6 dB loss and no stereo. **ours**
     spread_ = c[kSides] >= 0.5 && !double_;
     sync_ = c[kSync] >= 0.5;
-    arpSync_ = dsp::math::Clamp(Round(c[kArpSync]), 0, 7);
-    vibratoSync_ = dsp::math::Clamp(Round(c[kVibratoSync]), 0, 7);
-    glideSync_ = dsp::math::Clamp(Round(c[kGlideSync]), 0, 7);
-    vibratoDelaySync_ = dsp::math::Clamp(Round(c[kVibratoDelaySync]), 0, 7);
-    attackSync_ = dsp::math::Clamp(Round(c[kAttackSync]), 0, 7);
-    decaySync_ = dsp::math::Clamp(Round(c[kDecaySync]), 0, 7);
-    releaseSync_ = dsp::math::Clamp(Round(c[kReleaseSync]), 0, 7);
+    arpSync_ = dsp::math::Clamp(dsp::math::RoundToInt(c[kArpSync]), 0, 7);
+    vibratoSync_ = dsp::math::Clamp(dsp::math::RoundToInt(c[kVibratoSync]), 0, 7);
+    glideSync_ = dsp::math::Clamp(dsp::math::RoundToInt(c[kGlideSync]), 0, 7);
+    vibratoDelaySync_ = dsp::math::Clamp(dsp::math::RoundToInt(c[kVibratoDelaySync]), 0, 7);
+    attackSync_ = dsp::math::Clamp(dsp::math::RoundToInt(c[kAttackSync]), 0, 7);
+    decaySync_ = dsp::math::Clamp(dsp::math::RoundToInt(c[kDecaySync]), 0, 7);
+    releaseSync_ = dsp::math::Clamp(dsp::math::RoundToInt(c[kReleaseSync]), 0, 7);
     for (Machine& m : machines_)
         m.SetHeadphones(c[kLoad] >= 0.5);
     if (arpOrder_ != oldOrder)
         ArpAnchor();
-    part_ = dsp::math::Clamp(Round(c[kPart]), 0, Machine::kParts - 1);
-    shape_ = dsp::math::Clamp(Round(c[kShape]), 0, 7);
-    level_ = dsp::math::Clamp(Round(c[kLevel]), 0, 15);
-    sustain_ = dsp::math::Clamp(Round(c[kSustain]), 0, 15);
-    transpose_ = dsp::math::Clamp(Round(c[kTranspose]), -24, 24);
+    part_ = dsp::math::Clamp(dsp::math::RoundToInt(c[kPart]), 0, Machine::kParts - 1);
+    shape_ = dsp::math::Clamp(dsp::math::RoundToInt(c[kShape]), 0, 7);
+    level_ = dsp::math::Clamp(dsp::math::RoundToInt(c[kLevel]), 0, 15);
+    sustain_ = dsp::math::Clamp(dsp::math::RoundToInt(c[kSustain]), 0, 15);
+    transpose_ = dsp::math::Clamp(dsp::math::RoundToInt(c[kTranspose]), -24, 24);
     fine_ = c[kFine];
-    mod_ = dsp::math::Clamp(Round(c[kMod]), 0, 63);
+    mod_ = dsp::math::Clamp(dsp::math::RoundToInt(c[kMod]), 0, 63);
 
-    settings_.board = static_cast<BoardKind>(dsp::math::Clamp(Round(c[kBoard]), 0, static_cast<int>(BoardKind::Count) - 1));
+    settings_.board = static_cast<BoardKind>(dsp::math::Clamp(dsp::math::RoundToInt(c[kBoard]), 0, static_cast<int>(BoardKind::Count) - 1));
     const bool console = settings_.board == BoardKind::Console;
     const int revisions = console ? static_cast<int>(Console::kRevisions)
         : settings_.board == BoardKind::Computer ? static_cast<int>(Computer::kRevisions)
                                                  : static_cast<int>(Handheld::kRevisions);
-    settings_.revision = dsp::math::Clamp(Round(c[kRevision]), 0, revisions - 1);
+    settings_.revision = dsp::math::Clamp(dsp::math::RoundToInt(c[kRevision]), 0, revisions - 1);
     settings_.expansion = console && settings_.revision == Console::kFamicom
-        ? dsp::math::Clamp(Round(c[kExpansion]), 0, Console::kCartridges - 1) : Console::kNone;
-    settings_.expansionChannels = settings_.expansion == Console::kN163 ? dsp::math::Clamp(Round(c[kExpansionChannels]), 1, 8) : 1;
-    settings_.bias = dsp::math::Clamp(Round(c[kBias]), 0, 127);
-    boards_ = dsp::math::Clamp(Round(c[kBoards]), 1, kMaxBoards);
+        ? dsp::math::Clamp(dsp::math::RoundToInt(c[kExpansion]), 0, Console::kCartridges - 1) : Console::kNone;
+    settings_.expansionChannels = settings_.expansion == Console::kN163 ? dsp::math::Clamp(dsp::math::RoundToInt(c[kExpansionChannels]), 1, 8) : 1;
+    settings_.bias = dsp::math::Clamp(dsp::math::RoundToInt(c[kBias]), 0, 127);
+    boards_ = dsp::math::Clamp(dsp::math::RoundToInt(c[kBoards]), 1, kMaxBoards);
     path_ = c[kPath] >= 0.5 ? Path::Line : Path::Pin;
     const bool reset = forceReset || old.board != settings_.board || old.revision != settings_.revision
         || old.expansion != settings_.expansion || old.expansionChannels != settings_.expansionChannels
@@ -201,8 +199,8 @@ void Engine::Times() {
     decay_ = (sync_ ? kEnvelopeBeats[decaySync_] * beat : c[kDecay] / 1000.0) * tickHz;
     release_ = (sync_ ? kEnvelopeBeats[releaseSync_] * beat : c[kRelease] / 1000.0) * tickHz;
     vibratoStep_ = (sync_ ? tempo_ / 60.0 / kVibratoBeats[vibratoSync_] : c[kVibratoRate]) / tickHz;
-    vibratoDelay_ = Round((sync_ ? kVibratoDelayBeats[vibratoDelaySync_] * 60.0 / tempo_ : c[kVibratoDelay] / 1000.0) * tickHz);
-    glideFrames_ = Round((sync_ ? kGlideBeats[glideSync_] * 60.0 / tempo_ : c[kGlide] / 1000.0) * tickHz);
+    vibratoDelay_ = dsp::math::RoundToInt((sync_ ? kVibratoDelayBeats[vibratoDelaySync_] * 60.0 / tempo_ : c[kVibratoDelay] / 1000.0) * tickHz);
+    glideFrames_ = dsp::math::RoundToInt((sync_ ? kGlideBeats[glideSync_] * 60.0 / tempo_ : c[kGlide] / 1000.0) * tickHz);
     const double unit = static_cast<double>(std::int64_t { 1 } << kSongBits);
     halfTick_ = static_cast<std::int64_t>(rate_ / tickHz / 2.0 * unit);
     const std::int64_t step = static_cast<std::int64_t>(kArpBeats[arpSync_] * 60.0 / tempo_ * rate_ * unit + 0.5);

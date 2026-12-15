@@ -966,15 +966,35 @@ void TestUnits() {
 // Silence after a loud step must leave the coupling capacitor exactly zero,
 // not decaying through the subnormal range (flush-to-zero is off in the Rack).
 void TestChargeHighPassLandsOnZero() {
+    static_assert(alignof(Handheld) <= 8);
+    static_assert(alignof(ChargeHighPassPair) <= 8);
     ChargeHighPass hp;
+    ChargeHighPass hpRight;
+    ChargeHighPassPair pair;
     hp.Design(0.999958, kRate);   // the original handheld's factor per clock
-    for (int i = 0; i < 1000; ++i)
-        hp.Process(0.5);
+    hpRight.Design(0.999958, kRate);
+    pair.Design(0.999958, kRate);
+    for (int i = 0; i < 1000; ++i) {
+        const double l = 0.5;
+        const double r = -0.25;
+        const double sl = hp.Process(l);
+        const double sr = hpRight.Process(r);
+        const auto p = pair.Process(protocodus::dsp::math::Double2::Of(l, r));
+        Check(p[0] == sl && p[1] == sr, "ChargeHighPassPair must be bit-exact with scalar ChargeHighPass");
+    }
     double last = 1.0;
-    for (int i = 0; i < 60 * kRate; ++i)
+    protocodus::dsp::math::Double2 lastPair {};
+    for (int i = 0; i < 60 * kRate; ++i) {
         last = hp.Process(0.0);
+        hpRight.Process(0.0);
+        lastPair = pair.Process(protocodus::dsp::math::Double2::Splat(0.0));
+    }
     Check(last == 0.0, "ChargeHighPass output is exactly zero after a minute of silence");
+    Check(lastPair[0] == 0.0 && lastPair[1] == 0.0, "ChargeHighPassPair output is exactly zero after a minute of silence");
     Check(std::fpclassify(hp.Process(0.0)) == FP_ZERO, "ChargeHighPass holds no subnormal state");
+    const auto zeroPair = pair.Process(protocodus::dsp::math::Double2::Splat(0.0));
+    Check(std::fpclassify(zeroPair[0]) == FP_ZERO && std::fpclassify(zeroPair[1]) == FP_ZERO,
+          "ChargeHighPassPair holds no subnormal state");
 }
 
 int main() {

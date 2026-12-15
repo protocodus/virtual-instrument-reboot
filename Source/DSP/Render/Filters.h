@@ -13,6 +13,7 @@
 #include "ProtocodusDSP/Filters/OnePole.h"
 #include "ProtocodusDSP/Math/Builtins.h"
 #include "ProtocodusDSP/Math/FastMath.h"
+#include "ProtocodusDSP/Math/Simd.h"
 
 namespace protocodus::reboot {
 
@@ -127,5 +128,29 @@ private:
     double factor_ = 1.0;
     double capacitor_ = 0.0;
 };
+
+// Stereo pair of ChargeHighPass sections backed by Double2.
+class ChargeHighPassPair {
+public:
+    void Design(double factorPerClock, double sampleRate) noexcept {
+        factor_ = dsp::math::Double2::Splat(dsp::filters::PoleAtRate(factorPerClock, sampleRate, 4194304.0));
+    }
+    void SetFactor(double factor) noexcept { factor_ = dsp::math::Double2::Splat(factor); }
+    void Reset() noexcept { capacitor_ = dsp::math::Double2::Splat(0.0); }
+    void Settle(double left, double right) noexcept {
+        capacitor_ = dsp::math::Double2::Of(left, right);
+    }
+    dsp::math::Double2 Process(dsp::math::Double2 in) noexcept {
+        const dsp::math::Double2 out = in - capacitor_;
+        capacitor_ = dsp::math::FlushDenormal(in - out * factor_);
+        return out;
+    }
+    [[nodiscard]] double factor() const noexcept { return factor_[0]; }
+
+private:
+    dsp::math::Double2 factor_ = dsp::math::Double2::Splat(1.0);
+    dsp::math::Double2 capacitor_ = dsp::math::Double2::Splat(0.0);
+};
+static_assert(alignof(ChargeHighPassPair) <= 8);
 
 } // namespace protocodus::reboot

@@ -106,10 +106,10 @@ public:
         amplifier_.Reset();
         pinBlocker_.Reset();
         socket_.Reset();
-        for (int s = 0; s < 2; ++s) {
-            capacitor_[s] = capacitorDesign_[color ? kColor : kOriginal];
+        capacitor_.SetFactor(capacitorDesign_[color ? kColor : kOriginal].factor());
+        capacitor_.Reset();
+        for (int s = 0; s < 2; ++s)
             dacResidual_[s] = 0.0;
-        }
         for (int c = 0; c < kChannels; ++c) {
             wasDacOn_[c] = false;
             lastChSide_[c][0] = 0.0, lastChSide_[c][1] = 0.0;
@@ -154,8 +154,7 @@ public:
         const double left = mix_.Land(0);
         const double right = mix_.Land(1);
         pinBlocker_.Settle(left, right);
-        capacitor_[0].Settle(left);
-        capacitor_[1].Settle(right);
+        capacitor_.Settle(left, right);
         amplifier_.Reset();
         socket_.Reset();
         for (int s = 0; s < 2; ++s) {
@@ -249,8 +248,7 @@ private:
                 in += dsp::math::Double2::Of(dacResidual_[0], dacResidual_[1]);
             }
             const dsp::math::Double2 pin = pinBlocker_.Process(dry);
-            const dsp::math::Double2 cap = dsp::math::Double2::Of(
-                capacitor_[0].Process(in[0]), capacitor_[1].Process(in[1]));
+            const dsp::math::Double2 cap = capacitor_.Process(in);
             const dsp::math::Double2 line = amplifier_.Process(cap);
             const dsp::math::Double2 socket = socket_.Process(line);
             const dsp::math::Double2 chosen =
@@ -333,7 +331,8 @@ private:
     // A capacitor's factor per clock for a corner f is 1 - 2 pi f / 4194304.
     static constexpr double kColorCapacitor = 1.0 - dsp::math::kTwoPi * 47.0 / 4194304.0;
 
-    ChargeHighPass capacitorDesign_[kRevisions], capacitor_[2];
+    ChargeHighPass capacitorDesign_[kRevisions];
+    ChargeHighPassPair capacitor_;
     FirstOrder::Coefficients colorHighPass_;
     FirstOrderPair amplifier_;  // the Color's feedback high-pass; the original's passes
     FirstOrderPair pinBlocker_;
