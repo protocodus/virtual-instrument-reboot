@@ -95,7 +95,7 @@ void Engine::Apply(bool forceReset) {
     arpOrder_ = dsp::math::Clamp(dsp::math::RoundToInt(c[kArpOrder]), 0, 3);
     arpRetrigger_ = c[kArpRetrigger] >= 0.5;
     envelope_ = dsp::math::Clamp(dsp::math::RoundToInt(c[kEnvelope]), 0, 1);
-    sweep_ = dsp::math::Clamp(dsp::math::RoundToInt(c[kSweep]), -7, 7);
+    sweep_ = dsp::math::Clamp(dsp::math::FloorToInt(c[kSweep] + 0.5), -7, 7);
     sweepPace_ = dsp::math::Clamp(dsp::math::RoundToInt(c[kSweepPace]), 1, 8);
     // Double wins over Spread (1.1.2): Double folds each set to one side,
     // which would sum Spread's left and right pulses back together at half
@@ -117,7 +117,7 @@ void Engine::Apply(bool forceReset) {
     shape_ = dsp::math::Clamp(dsp::math::RoundToInt(c[kShape]), 0, 7);
     level_ = dsp::math::Clamp(dsp::math::RoundToInt(c[kLevel]), 0, 15);
     sustain_ = dsp::math::Clamp(dsp::math::RoundToInt(c[kSustain]), 0, 15);
-    transpose_ = dsp::math::Clamp(dsp::math::RoundToInt(c[kTranspose]), -24, 24);
+    transpose_ = dsp::math::Clamp(dsp::math::FloorToInt(c[kTranspose] + 0.5), -24, 24);
     fine_ = c[kFine];
     mod_ = dsp::math::Clamp(dsp::math::RoundToInt(c[kMod]), 0, 63);
 
