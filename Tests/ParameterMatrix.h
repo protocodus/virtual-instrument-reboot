@@ -49,6 +49,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <utility>
@@ -68,6 +69,12 @@ struct Event {
     int size;
 };
 
+// The phrase's chord is released at kNoteOff (seconds from the first
+// note-on); the held-note check reads its peak over the 250 ms before, from
+// kHeldFrom. A device that plays something with no key down can measure that
+// over the same window to set Limits::heldFloor.
+inline constexpr double kNoteOff = 0.8, kHeldFrom = kNoteOff - 0.25;
+
 // What a case must stay within. A device returns tighter or looser values per
 // case where its design calls for it, for example no release silence while a
 // hold switch or an infinite-feedback delay is on.
@@ -82,6 +89,12 @@ struct Limits {
     // drops held notes cannot pass by being silent. false where a case is
     // silent by design, such as level at zero.
     bool soundsWhileHeld = true;
+    // The peak the held chord must reach; unset, silenceFloor. A device that
+    // is never silent (hum, a chorus clock) raises silenceFloor above what it
+    // plays with no key down after the release, and sets this above what it
+    // plays with no key down in the held window, which can differ a lot:
+    // YouKnow's chorus clock thumps only at the ends of its sweep.
+    std::optional<float> heldFloor;
 };
 
 // How a parameter must reach the sound in the U11 reach test.
@@ -311,7 +324,7 @@ inline std::vector<Case> Cases(Device& probe) {
 // One run of one case at one rate and block size; empty when it passes.
 inline std::string Play(const std::function<std::unique_ptr<Device>()>& make, const Case& c, double rate,
                         int block) {
-    constexpr double kNoteOff = 0.8, kRampStart = 0.25, kRampEnd = 0.75, kBendStart = 0.2, kBendEnd = 0.6;
+    constexpr double kRampStart = 0.25, kRampEnd = 0.75, kBendStart = 0.2, kBendEnd = 0.6;
     const auto device = make();
     device->Prepare(rate, block);
     if (c.preset >= 0) device->LoadPreset(c.preset);
@@ -343,7 +356,7 @@ inline std::string Play(const std::function<std::unique_ptr<Device>()>& make, co
     int lastBend = 8192;
     bool rampDone = false;
     double sum[2] = { 0.0, 0.0 }, peak = 0.0, heldPeak = 0.0, tailPeak = 0.0;
-    const long long heldStart = frame(kNoteOff - 0.25), heldEnd = frame(kNoteOff);
+    const long long heldStart = frame(kHeldFrom), heldEnd = frame(kNoteOff);
     const long long tailStart = limits.releaseSeconds >= 0.0 ? frame(kNoteOff + limits.releaseSeconds)
                                                              : total - frame(0.25);
     for (long long done = 0; done < total; done += block) {
@@ -388,7 +401,7 @@ inline std::string Play(const std::function<std::unique_ptr<Device>()>& make, co
     const double dc = std::max(std::fabs(sum[0]), std::fabs(sum[1])) / static_cast<double>(total);
     if (peak >= limits.ceiling)
         std::snprintf(problem, sizeof problem, "peak %.2f dBFS reaches the ceiling", 20.0 * std::log10(peak));
-    else if (limits.soundsWhileHeld && heldPeak < limits.silenceFloor)
+    else if (limits.soundsWhileHeld && heldPeak < limits.heldFloor.value_or(limits.silenceFloor))
         std::snprintf(problem, sizeof problem, "held notes silent (%.2f dBFS) before note-off",
                       20.0 * std::log10(std::max(heldPeak, 1.0e-12)));
     else if (dc >= limits.dcLimit)
