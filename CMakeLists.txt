@@ -37,6 +37,7 @@ add_subdirectory(External/ProtocodusDSP)
 set(REBOOT_DSP_SOURCES Source/DSP/RebootEngine.cpp)
 set(REBOOT_DSP_HEADERS
     Source/DSP/Boards/Board.h
+    Source/DSP/Boards/Computer.h
     Source/DSP/Boards/Console.h
     Source/DSP/Boards/Handheld.h
     Source/DSP/Chips/Ay8910.h
@@ -44,7 +45,10 @@ set(REBOOT_DSP_HEADERS
     Source/DSP/Chips/GameBoyApu.h
     Source/DSP/Chips/Lfsr.h
     Source/DSP/Chips/NesApu.h
+    Source/DSP/Chips/Pokey.h
+    Source/DSP/Chips/PokeyPoly.h
     Source/DSP/Chips/Timer.h
+    Source/DSP/Driver/ComputerDriver.h
     Source/DSP/Driver/ConsoleDriver.h
     Source/DSP/Driver/DriverTypes.h
     Source/DSP/Driver/HandheldDriver.h

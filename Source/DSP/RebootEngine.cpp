@@ -62,7 +62,7 @@ void Engine::SetControls(const Controls& raw) {
         const ControlInfo& info = kControlInfo[static_cast<std::size_t>(i)];
         const double v = c[i];
         if (!(v >= info.min && v <= info.max))
-            c[i] = v != v ? info.initial : v < info.min ? info.min : info.max;
+            c[i] = !dsp::math::IsFinite(v) ? info.initial : v < info.min ? info.min : info.max;
     }
     if (c.value == controls_.value)
         return;
@@ -211,7 +211,7 @@ void Engine::Times() {
 }
 
 void Engine::SetTempo(double bpm) {
-    bpm = bpm >= 1.0 ? (bpm <= 999.0 ? bpm : 999.0) : bpm == bpm ? 1.0 : tempo_;
+    bpm = dsp::math::IsFinite(bpm) ? dsp::math::Clamp(bpm, 1.0, 999.0) : tempo_;
     if (bpm == tempo_)
         return;
     tempo_ = bpm;
